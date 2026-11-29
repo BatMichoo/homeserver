@@ -166,6 +166,21 @@
         color: var(--text-muted);
         font-size: 0.85rem;
       }
+      /* The server card takes the whole last row, its lines in two columns
+         when there is room. */
+      #server-status {
+        grid-column: 1 / -1;
+      }
+      #server-status .rows {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+        column-gap: 2.5rem;
+      }
+      #server-status .row,
+      #server-status .row:first-child {
+        border-top: 0;
+        border-bottom: 1px solid var(--bg);
+      }
       .held {
         margin-left: 1.1rem;
         color: var(--danger);
@@ -348,8 +363,10 @@
               <h2 class="tile-name" id="server-title" data-t="server">Server</h2>
               <p class="note" id="server-summary">No deploys yet.</p>
               <div class="rows" id="server-rows" hidden>
-                <div class="row" id="row-deploy-line"><span data-t="last_deploy">Last deploy</span><span id="row-deploy"></span></div>
-                <div class="row" id="row-running-line"><span data-t="running_commit">Running</span><span id="row-running"></span></div>
+                <div class="row" id="row-deploy-line"><span data-t="last_updated">Last updated at</span><span id="row-deploy"></span></div>
+                <div class="row" id="row-running-line"><span data-t="version">Version</span><span id="row-running"></span></div>
+                <div class="row" id="row-since-line" hidden><span data-t="running_since">Running since</span><span id="row-since"></span></div>
+                <div class="row" id="row-uptime-line" hidden><span data-t="uptime">Uptime</span><span id="row-uptime"></span></div>
                 <div class="row" id="row-apps-line" hidden><span data-t="apps">Apps</span><span id="row-apps"></span></div>
                 <div class="row" id="row-cert-line" hidden><span data-t="certificate">Certificate</span><span id="row-cert"></span></div>
               </div>
@@ -399,7 +416,9 @@
           desc_media: "Films and series, and downloads",
           desc_expenser: "Expenses, groceries and bill reminders",
           account: "Account", desc_account: "Your login, name and password",
-          server: "Server", last_deploy: "Last deploy", running_commit: "Running", apps: "Apps",
+          server: "Server", last_updated: "Last updated at", version: "Version", apps: "Apps",
+          running_since: "Running since", uptime: "Uptime",
+          up_days: "{0} d {1} h", up_hours: "{0} h {1} min", up_minutes: "{0} min",
           certificate: "Certificate", set_up_device: "Set up a device",
           footer: "Home server. All rights reserved.",
           good_night: "Good night", good_morning: "Good morning", good_afternoon: "Good afternoon", good_evening: "Good evening",
@@ -413,7 +432,7 @@
           "result.build-failed": "Waiting (building or pulling images failed; will try again)",
           "result.rollback-failed": "Rollback failed (needs a look)",
           just_now: "just now", min_ago: "{0} min ago", h_ago: "{0} h ago", days_ago: "{0} days ago",
-          deployed_ago: "Deployed {0}", held: "{0} is held on its previous version: {1}",
+          deployed_ago: "Updated {0}", held: "{0} is held on its previous version: {1}",
           stale: "The deployer hasn't reported since {0}; is it running?",
           cert_until: "until {0}", cert_expired: "Certificate expired", cert_expires: "Certificate expires {0}",
           cert_ok: "Certificate OK", needs_look: "Needs a look", healthy: "Healthy",
@@ -424,7 +443,9 @@
           desc_media: "Филми и сериали, и изтегляния",
           desc_expenser: "Разходи, покупки и напомняния за сметки",
           account: "Профил", desc_account: "Вашият вход, име и парола",
-          server: "Сървър", last_deploy: "Последно обновяване", running_commit: "Работи", apps: "Приложения",
+          server: "Сървър", last_updated: "Последно обновен на", version: "Версия", apps: "Приложения",
+          running_since: "Работи от", uptime: "Време на работа",
+          up_days: "{0} д {1} ч", up_hours: "{0} ч {1} мин", up_minutes: "{0} мин",
           certificate: "Сертификат", set_up_device: "Настройка на устройство",
           footer: "Домашен сървър. Всички права запазени.",
           good_night: "Лека нощ", good_morning: "Добро утро", good_afternoon: "Добър ден", good_evening: "Добър вечер",
@@ -438,7 +459,7 @@
           "result.build-failed": "Изчаква (образите не се изградиха или изтеглиха; ще опита пак)",
           "result.rollback-failed": "Връщането назад не успя (трябва да се погледне)",
           just_now: "току-що", min_ago: "преди {0} мин", h_ago: "преди {0} ч", days_ago: "преди {0} дни",
-          deployed_ago: "Обновено {0}", held: "{0} е задържана на предишната си версия: {1}",
+          deployed_ago: "Обновен {0}", held: "{0} е задържана на предишната си версия: {1}",
           stale: "Обновяващата услуга не се е обаждала от {0}; работи ли?",
           cert_until: "до {0}", cert_expired: "Сертификатът е изтекъл", cert_expires: "Сертификатът изтича на {0}",
           cert_ok: "Сертификатът е наред", needs_look: "Трябва да се погледне", healthy: "Всичко е наред",
@@ -559,6 +580,19 @@
         return t("days_ago", Math.round(hours / 24));
       }
 
+      // when is a moment as date and time ("29 Nov, 11:29"), in the chosen language.
+      function when(iso) {
+        return new Date(iso).toLocaleString(locale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+      }
+      // uptime is how long since iso: days and hours, hours and minutes, or minutes.
+      function uptime(iso) {
+        const minutes = Math.max(0, Math.floor((Date.now() - new Date(iso).getTime()) / 60000));
+        const hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
+        if (days > 0) return t("up_days", days, hours % 24);
+        if (hours > 0) return t("up_hours", hours, minutes % 60);
+        return t("up_minutes", minutes);
+      }
+
       let serverProblem = false; // a failed deploy, held services or a stale deployer
       async function updateServer() {
         const summary = document.getElementById("server-summary");
@@ -592,11 +626,19 @@
         const deployed = Boolean(d.commit);
         const good = ["deployed", "partial", ""].includes(status.last_result || "");
         if (deployed) {
-          document.getElementById("row-deploy").textContent = ago(d.at);
+          document.getElementById("row-deploy").textContent = when(d.at) + " (" + ago(d.at) + ")";
           document.getElementById("row-running").textContent =
             "“" + d.subject + "” (" + d.commit.slice(0, 7) + ")";
         }
         document.getElementById("row-deploy-line").hidden = !deployed;
+        // When the server started, from the deployer's last report.
+        const booted = Boolean(status.booted_at);
+        if (booted) {
+          document.getElementById("row-since").textContent = when(status.booted_at);
+          document.getElementById("row-uptime").textContent = uptime(status.booted_at);
+        }
+        document.getElementById("row-since-line").hidden = !booted;
+        document.getElementById("row-uptime-line").hidden = !booted;
         document.getElementById("row-running-line").hidden = !deployed;
         rows.hidden = false;
         if (good || !last || last.kind !== status.last_result) {
