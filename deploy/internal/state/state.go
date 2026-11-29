@@ -61,6 +61,25 @@ type State struct {
 	CertExpiry time.Time
 	LastRun    map[string]time.Time // scheduled one-shots
 	Deploying  *Deploying
+	// For the dashboard only (status.json): the update running now, and a
+	// commit waiting for its CI. Never used to recover from a crash.
+	Progress *Progress `json:",omitempty"`
+	Waiting  *Waiting  `json:",omitempty"`
+}
+
+// Progress is the update the deployer is running: which commit, since
+// when, and its step (backup, build, start or rollback; for build and
+// start, the service).
+type Progress struct {
+	Commit, Subject string
+	Since           time.Time
+	Step, Service   string
+}
+
+// Waiting is a commit newer than the one running, waiting for its CI.
+type Waiting struct {
+	Commit string
+	Since  time.Time
 }
 
 // Load reads dir/state.json; a missing file is an empty state.

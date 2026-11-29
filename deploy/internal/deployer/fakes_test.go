@@ -108,6 +108,7 @@ type fakeCompose struct {
 	stopped       map[string]bool   // service has a container that isn't running
 	tags          map[string]string // tag -> image
 	calls         []string
+	onUp          func(svc string) // called as a service is started
 }
 
 func (c *fakeCompose) call(s string) { c.calls = append(c.calls, s) }
@@ -182,6 +183,9 @@ func (c *fakeCompose) UpWait(ctx context.Context, svc string, recreate bool) err
 		c.call("recreate " + svc)
 	} else {
 		c.call("up " + svc)
+	}
+	if c.onUp != nil {
+		c.onUp(svc)
 	}
 	return c.start(svc)
 }

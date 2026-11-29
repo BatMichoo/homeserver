@@ -122,6 +122,40 @@ func (d *Deployer) event(kind, commit, service, msg string) {
 	d.st.Add(state.Event{Time: d.Now(), Kind: kind, Commit: commit, Service: service, Message: msg})
 }
 
+// step records the update's step for the dashboard (status.json); a
+// failure to write it is only logged, never stops the deploy.
+func (d *Deployer) step(ctx context.Context, commit, step, service string) {
+	if d.st.Progress == nil || d.st.Progress.Commit != commit {
+		subject, _ := d.Git.Subject(ctx, commit)
+		d.st.Progress = &state.Progress{Commit: commit, Subject: subject, Since: d.Now()}
+	}
+	d.st.Progress.Step, d.st.Progress.Service = step, service
+	if err := d.save(); err != nil {
+		d.Log.Printf("status: %v", err)
+	}
+}
+
+// endProgress clears the update from the dashboard once it's over, however
+// it ended.
+func (d *Deployer) endProgress() {
+	if d.st.Progress == nil {
+		return
+	}
+	d.st.Progress = nil
+	if err := d.save(); err != nil {
+		d.Log.Printf("status: %v", err)
+	}
+}
+
+// setWaiting records (or, with nil, clears) a commit waiting for its CI.
+func (d *Deployer) setWaiting(w *state.Waiting) error {
+	if w == nil && d.st.Waiting == nil {
+		return nil
+	}
+	d.st.Waiting = w
+	return d.save()
+}
+
 func (d *Deployer) save() error {
 	if err := d.st.Save(d.Cfg.StateDir); err != nil {
 		return err
@@ -162,6 +196,8 @@ func (d *Deployer) safe(ctx context.Context) (string, error) {
 // moved to the new commit, it's rolled back as a failed shared deploy.
 func (d *Deployer) Resume(ctx context.Context) error {
 	ctx = context.WithoutCancel(ctx)
+	// An update the last run left halfway isn't running any more.
+	d.st.Progress = nil
 	dep := d.st.Deploying
 	if dep == nil {
 		return nil
@@ -212,7 +248,7 @@ func (d *Deployer) Poll(ctx context.Context) error {
 		return err
 	}
 	if remote == head || d.st.IsSkipped(remote) {
-		return nil
+		return d.setWaiting(nil)
 	}
 	ok, err := d.Git.IsAncestor(ctx, head, remote)
 	if err != nil {
@@ -226,8 +262,12 @@ func (d *Deployer) Poll(ctx context.Context) error {
 		switch d.CI.Status(ctx, d.Cfg.Repo, remote) {
 		case ci.Pending:
 			d.Log.Printf("CI still running (or GitHub unreachable) for %s", short(remote))
-			return nil
+			if d.st.Waiting != nil && d.st.Waiting.Commit == remote {
+				return nil
+			}
+			return d.setWaiting(&state.Waiting{Commit: remote, Since: d.Now()})
 		case ci.Failure:
+			d.st.Waiting = nil
 			d.st.Skip(remote)
 			d.st.LastResult = "ci-failed"
 			d.event("ci-failed", remote, "", "CI failed; not deploying")
@@ -238,6 +278,11 @@ func (d *Deployer) Poll(ctx context.Context) error {
 	// From here on a stop signal waits for the deploy to finish, so it's
 	// never left halfway (the container's stop grace period allows for it).
 	ctx = context.WithoutCancel(ctx)
+
+	// The dashboard shows the update while it runs, from the backup on.
+	d.st.Waiting = nil
+	d.step(ctx, remote, "backup", "")
+	defer d.endProgress()
 
 	old, err := d.Compose.Config(ctx)
 	if err != nil {
@@ -312,9 +357,11 @@ func (d *Deployer) apply(ctx context.Context, from, to string, old compose.Proje
 	}
 
 	if p.Shared {
+		d.step(ctx, to, "build", "")
 		if err := d.Compose.PrepareAll(ctx); err != nil {
 			return retry("building or pulling images: "+err.Error(), false)
 		}
+		d.step(ctx, to, "start", "")
 		if err := d.Compose.UpAllWait(ctx); err != nil {
 			return shared(strings.Join(p.SharedReasons, ", ") + ": " + err.Error())
 		}
@@ -370,9 +417,11 @@ func (d *Deployer) apply(ctx context.Context, from, to string, old compose.Proje
 			return shared(err.Error())
 		}
 		built = true
+		d.step(ctx, to, "build", name)
 		if err := d.prepare(ctx, s); err != nil {
 			return retry(name+": building or pulling: "+err.Error(), true)
 		}
+		d.step(ctx, to, "start", name)
 		uerr := d.Compose.UpWait(ctx, name, false)
 		if uerr == nil {
 			continue
@@ -522,6 +571,9 @@ func (d *Deployer) undo(ctx context.Context, from, to string, heldBefore map[str
 		d.st.Skip(to)
 	}
 	d.st.Deploying = &state.Deploying{From: from, To: to, RollingBack: true}
+	if d.st.Progress != nil {
+		d.st.Progress.Step, d.st.Progress.Service = "rollback", ""
+	}
 	if err := d.save(); err != nil {
 		return err
 	}

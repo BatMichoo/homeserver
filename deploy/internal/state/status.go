@@ -21,12 +21,28 @@ type status struct {
 		Subject string    `json:"subject"`
 		At      time.Time `json:"at"`
 	} `json:"deployed"`
-	LastResult string        `json:"last_result"`
-	Held       []statusHeld  `json:"held"`
-	CertExpiry *time.Time    `json:"cert_expiry"`
-	BootedAt   *time.Time    `json:"booted_at,omitempty"`
-	Events     []statusEvent `json:"events"`
-	UpdatedAt  time.Time     `json:"updated_at"`
+	LastResult string           `json:"last_result"`
+	Held       []statusHeld     `json:"held"`
+	CertExpiry *time.Time       `json:"cert_expiry"`
+	BootedAt   *time.Time       `json:"booted_at,omitempty"`
+	Deploying  *statusDeploying `json:"deploying"`
+	Waiting    *statusWaiting   `json:"waiting"`
+	Events     []statusEvent    `json:"events"`
+	UpdatedAt  time.Time        `json:"updated_at"`
+}
+
+type statusDeploying struct {
+	Commit  string    `json:"commit"`
+	Subject string    `json:"subject"`
+	Since   time.Time `json:"since"`
+	Step    string    `json:"step"`
+	Service string    `json:"service,omitempty"`
+}
+
+type statusWaiting struct {
+	Commit string    `json:"commit"`
+	Since  time.Time `json:"since"`
+	Reason string    `json:"reason"`
 }
 
 type statusHeld struct {
@@ -51,6 +67,12 @@ func WriteStatus(dir string, s *State, now time.Time) error {
 	if !s.CertExpiry.IsZero() {
 		e := s.CertExpiry
 		st.CertExpiry = &e
+	}
+	if p := s.Progress; p != nil {
+		st.Deploying = &statusDeploying{Commit: p.Commit, Subject: p.Subject, Since: p.Since, Step: p.Step, Service: p.Service}
+	}
+	if w := s.Waiting; w != nil {
+		st.Waiting = &statusWaiting{Commit: w.Commit, Since: w.Since, Reason: "ci"}
 	}
 	if b, ok := bootedAt(now); ok {
 		st.BootedAt = &b

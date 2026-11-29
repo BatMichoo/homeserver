@@ -20,7 +20,7 @@ func TestNextCheckOnTheClock(t *testing.T) {
 		{at(29, 10, 29, 59), 30 * time.Minute, at(29, 10, 30, 0)},
 		{at(29, 23, 50, 0), 30 * time.Minute, at(30, 0, 0, 0)},
 		{at(29, 10, 7, 0), time.Hour, at(29, 11, 0, 0)},
-		{at(29, 10, 7, 0), 45 * time.Minute, at(29, 10, 30, 0)}, // 9:45, 10:30 from midnight
+		{at(29, 10, 7, 0), 45 * time.Minute, at(29, 10, 30, 0)},  // 9:45, 10:30 from midnight
 		{at(29, 10, 7, 0), 0, at(29, 10, 7, 0).Add(time.Minute)}, // nonsense interval: a minute
 	} {
 		assert.Equal(t, c.want, NextCheck(c.now, c.every), "%s every %s", c.now.Format("15:04:05"), c.every)
