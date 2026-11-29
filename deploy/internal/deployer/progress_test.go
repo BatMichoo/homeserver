@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/BatMichoo/homeserver/deploy/internal/ci"
+	"github.com/BatMichoo/homeserver/deploy/internal/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -74,5 +75,30 @@ func TestPollStopsWaitingWhenCIFails(t *testing.T) {
 	require.NoError(t, w.d.Poll(ctx))
 	w.ci["c2"] = ci.Failure
 	require.NoError(t, w.d.Poll(ctx))
+	assert.Nil(t, w.status().Waiting)
+}
+
+// The step is for the dashboard only: writing it must not save the
+// deploy's half-done state (held services already edited in memory),
+// which a crash recovery would then take for the state before the deploy.
+func TestPollStepDoesNotSaveHalfDoneState(t *testing.T) {
+	w := newWorld(t, stack())
+	w.d.st.Held["web"] = state.Held{Service: "web", Commit: "c1", Reason: "held before this deploy"}
+	require.NoError(t, w.d.save())
+	w.push("c2", "new web", stack(), "web/a.go") // changing web drops its hold, in memory first
+	var onDisk *state.State
+	w.compose.onUp = func(string) { onDisk = w.state() }
+	require.NoError(t, w.d.Poll(ctx))
+	require.NotNil(t, onDisk)
+	assert.Contains(t, onDisk.Held, "web", "state.json still has the holds from before the deploy while it runs")
+}
+
+func TestBlockedStopsWaiting(t *testing.T) {
+	w := newWorld(t, stack())
+	w.push("c2", "x", stack(), "web/a.go")
+	w.ci["c2"] = ci.Pending
+	require.NoError(t, w.d.Poll(ctx))
+	require.NotNil(t, w.status().Waiting)
+	require.NoError(t, w.d.blocked("checkout has diverged from the remote branch"))
 	assert.Nil(t, w.status().Waiting)
 }

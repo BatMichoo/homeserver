@@ -63,7 +63,8 @@ type State struct {
 	Deploying  *Deploying
 	// For the dashboard only (status.json): the update running now, and a
 	// commit waiting for its CI. Never used to recover from a crash.
-	Progress *Progress `json:",omitempty"`
+	// Progress isn't even saved: a deployer that restarts isn't updating.
+	Progress *Progress `json:"-"` // never saved: gone when the deployer restarts
 	Waiting  *Waiting  `json:",omitempty"`
 }
 

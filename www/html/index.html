@@ -703,6 +703,7 @@
           summary.textContent = t("no_deploys");
           summary.hidden = false;
           rows.hidden = held.hidden = stale.hidden = true;
+          document.getElementById("server-updating").hidden = true;
           chipDeploy.hidden = chipCert.hidden = true;
           document.getElementById("row-cert-line").hidden = true;
           serverProblem = false;
@@ -746,7 +747,9 @@
         }
         // An update running now, or a newer commit waiting for CI.
         const updating = document.getElementById("server-updating");
-        const run = status.deploying;
+        // A deployer that stopped reporting isn't updating any more.
+        const reporting = !status.updated_at || Date.now() - new Date(status.updated_at).getTime() < 2 * 3600 * 1000;
+        const run = reporting ? status.deploying : null;
         if (run) {
           const step = run.service && TEXTS.en["step." + run.step + "_service"]
             ? t("step." + run.step + "_service", run.service)
@@ -852,7 +855,7 @@
         }
         for (const d of l.disks || []) {
           const id = "row-disk-" + d.name;
-          if (!document.getElementById(id)) continue;
+          if (!document.getElementById(id) || !(d.total > 0)) continue;
           const level = d.free / d.total < 0.05 ? "bad" : d.free / d.total < 0.1 ? "warn" : "";
           problem ||= level !== "";
           row(id, t("disk_free", bytes(d.free), bytes(d.total)), level);
@@ -876,7 +879,7 @@
             level = c.state === "restarting" ? "warn" : "bad";
           }
           if (level === "bad" || level === "warn") problem = true;
-          let text = c.service + " · " + t("c." + word);
+          let text = c.service + " · " + (TEXTS.en["c." + word] ? t("c." + word) : word);
           if (c.restarts > 0) text += " · " + t("restarts", c.restarts);
           mark(item, level, text);
           list.append(item);

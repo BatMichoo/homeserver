@@ -26,3 +26,10 @@ func TestNextCheckOnTheClock(t *testing.T) {
 		assert.Equal(t, c.want, NextCheck(c.now, c.every), "%s every %s", c.now.Format("15:04:05"), c.every)
 	}
 }
+
+func TestNextCheckStartsAgainAtMidnight(t *testing.T) {
+	loc := time.FixedZone("EET", 2*3600)
+	// 7 hours doesn't divide a day: 21:00, then midnight, not 04:00.
+	assert.Equal(t, time.Date(2026, 11, 30, 0, 0, 0, 0, loc),
+		NextCheck(time.Date(2026, 11, 29, 21, 0, 0, 0, loc), 7*time.Hour))
+}

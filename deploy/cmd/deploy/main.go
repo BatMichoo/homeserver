@@ -86,6 +86,11 @@ func runDeployer() int {
 	}
 	go writeLive(ctx, cfg.StateDir, c, logger)
 	logger.Printf("watching %s@%s every %s, on the clock", cfg.Repo, cfg.Branch, cfg.Interval)
+	// A fresh status.json first: an update a crashed run left on it isn't
+	// running any more.
+	if err := d.Touch(); err != nil {
+		logger.Printf("status: %v", err)
+	}
 	if err := d.Resume(ctx); err != nil {
 		logger.Printf("resume: %v", err)
 	}

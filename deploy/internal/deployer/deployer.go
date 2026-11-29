@@ -122,17 +122,18 @@ func (d *Deployer) event(kind, commit, service, msg string) {
 	d.st.Add(state.Event{Time: d.Now(), Kind: kind, Commit: commit, Service: service, Message: msg})
 }
 
-// step records the update's step for the dashboard (status.json); a
-// failure to write it is only logged, never stops the deploy.
+// step records the update's step for the dashboard. Only status.json is
+// written: saving state.json here would record the deploy's half-done
+// changes (held services already edited in memory), which a crash
+// recovery would take for the state before the deploy. A failure to write
+// it is only logged, never stops the deploy.
 func (d *Deployer) step(ctx context.Context, commit, step, service string) {
 	if d.st.Progress == nil || d.st.Progress.Commit != commit {
 		subject, _ := d.Git.Subject(ctx, commit)
 		d.st.Progress = &state.Progress{Commit: commit, Subject: subject, Since: d.Now()}
 	}
 	d.st.Progress.Step, d.st.Progress.Service = step, service
-	if err := d.save(); err != nil {
-		d.Log.Printf("status: %v", err)
-	}
+	d.touchStatus()
 }
 
 // endProgress clears the update from the dashboard once it's over, however
@@ -142,7 +143,11 @@ func (d *Deployer) endProgress() {
 		return
 	}
 	d.st.Progress = nil
-	if err := d.save(); err != nil {
+	d.touchStatus()
+}
+
+func (d *Deployer) touchStatus() {
+	if err := state.WriteStatus(d.Cfg.StateDir, d.st, d.Now()); err != nil {
 		d.Log.Printf("status: %v", err)
 	}
 }
@@ -165,7 +170,12 @@ func (d *Deployer) save() error {
 
 // blocked records why nothing can be deployed, once (not every poll).
 func (d *Deployer) blocked(msg string) error {
+	wasWaiting := d.st.Waiting != nil
+	d.st.Waiting = nil
 	if n := len(d.st.Events); n > 0 && d.st.Events[n-1].Kind == "blocked" && d.st.Events[n-1].Message == msg {
+		if wasWaiting {
+			return d.save()
+		}
 		return nil
 	}
 	d.st.LastResult = "blocked"
@@ -196,8 +206,6 @@ func (d *Deployer) safe(ctx context.Context) (string, error) {
 // moved to the new commit, it's rolled back as a failed shared deploy.
 func (d *Deployer) Resume(ctx context.Context) error {
 	ctx = context.WithoutCancel(ctx)
-	// An update the last run left halfway isn't running any more.
-	d.st.Progress = nil
 	dep := d.st.Deploying
 	if dep == nil {
 		return nil
