@@ -290,6 +290,8 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${AUTODEPLOY_DIR:-/autodeploy-dir-unset}:${AUTODEPLOY_DIR:-/autodeploy-dir-unset}
+      # Only to read the media drive's free space for the dashboard.
+      - ${MEDIA_DIR:-./media-data}:/disks/media:ro
     environment:
       DEPLOY_REPO: ${DEPLOY_REPO:-BatMichoo/homeserver}
       DEPLOY_BRANCH: ${DEPLOY_BRANCH:-main}

@@ -334,7 +334,9 @@ make autodeploy
 ```
 
 This starts the `deployer` container (code in `deploy/`). Every 30 minutes
-(`DEPLOY_INTERVAL`) it checks GitHub for a new commit on `main`. Pushing to
+(`DEPLOY_INTERVAL`), on the clock (at :00 and :30, counted from midnight in
+the container's time zone, UTC unless `TZ` is set), it checks GitHub for a
+new commit on `main`. Pushing to
 `main` is the only way anything gets deployed. For each new commit:
 
 1. **It waits for CI.** A commit whose CI failed is skipped for good. If
@@ -396,6 +398,14 @@ are only added, never renamed, within version 1.
 | `cert_expiry` | when the TLS certificate expires, or `null` |
 | `booted_at` | when the server last started (from the kernel's uptime); left out when unknown |
 | `events` | the last 20 `{time, kind, commit, service, message}`, oldest first |
+| `deploying` | while an update runs: `{commit, subject, since, step, service}` (step `backup`, `build`, `start` or `rollback`); otherwise `null` |
+| `waiting` | a newer commit waiting for its CI: `{commit, since, reason}`; otherwise `null` |
+
+It also writes `.deploy/public/live.json` every minute (`/deploy/live.json`):
+`memory` `{total, available}` and `disks` `[{name, total, free}]` in bytes
+(`system`, and `media` when it's another drive), `load` (1, 5, 15 minutes),
+`cpus`, and `containers` `[{service, state, health, restarts, started_at,
+exit_code}]`. Anything it can't read is left out.
 
 - `make autodeploy-logs` shows what it's doing. `make autodeploy-stop`
   stops it.

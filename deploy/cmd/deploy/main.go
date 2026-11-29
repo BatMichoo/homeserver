@@ -22,6 +22,7 @@ import (
 	"github.com/BatMichoo/homeserver/deploy/internal/config"
 	"github.com/BatMichoo/homeserver/deploy/internal/deployer"
 	"github.com/BatMichoo/homeserver/deploy/internal/git"
+	"github.com/BatMichoo/homeserver/deploy/internal/live"
 	"github.com/BatMichoo/homeserver/deploy/internal/run"
 	"github.com/BatMichoo/homeserver/deploy/internal/tlsinfo"
 )
@@ -83,6 +84,7 @@ func runDeployer() int {
 		logger.Print(err)
 		return 1
 	}
+	go writeLive(ctx, cfg.StateDir, c, logger)
 	logger.Printf("watching %s@%s every %s, on the clock", cfg.Repo, cfg.Branch, cfg.Interval)
 	if err := d.Resume(ctx); err != nil {
 		logger.Printf("resume: %v", err)
@@ -109,6 +111,45 @@ func runDeployer() int {
 		case <-ctx.Done():
 			return 0
 		case <-time.After(time.Until(deployer.NextCheck(time.Now(), cfg.Interval))):
+		}
+	}
+}
+
+// writeLive writes public/live.json now and every minute, for the
+// dashboard: memory, CPU load, free disk space and the containers. It
+// reads only the system and Docker, never the deploy state, so it runs
+// beside the deploy loop.
+func writeLive(ctx context.Context, stateDir string, c compose.Client, logger *log.Logger) {
+	var project string // the compose project's name, once known
+	src := live.Sources{
+		Proc: "/proc",
+		// The checkout's drive, and the media folder's (mounted read-only).
+		Disks:  []live.Disk{{Name: "system", Path: c.Dir}, {Name: "media", Path: "/disks/media"}},
+		Docker: c.R,
+		Project: func(ctx context.Context) (string, error) {
+			if project != "" {
+				return project, nil
+			}
+			p, err := c.Config(ctx)
+			if err != nil {
+				return "", err
+			}
+			project = p.Name
+			return project, nil
+		},
+	}
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		if err := live.Write(stateDir, live.Collect(cctx, src, time.Now())); err != nil {
+			logger.Printf("live: %v", err)
+		}
+		cancel()
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
 		}
 	}
 }
