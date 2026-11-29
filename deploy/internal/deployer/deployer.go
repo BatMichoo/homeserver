@@ -162,6 +162,9 @@ func (d *Deployer) touchStatus() {
 	}
 }
 
+// WaitingForCI is true while a newer commit waits for its CI.
+func (d *Deployer) WaitingForCI() bool { return d.st.Waiting != nil }
+
 // setWaiting records (or, with nil, clears) a commit waiting for its CI.
 func (d *Deployer) setWaiting(w *state.Waiting) error {
 	if w == nil && d.st.Waiting == nil {

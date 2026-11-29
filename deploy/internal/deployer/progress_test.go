@@ -102,3 +102,12 @@ func TestBlockedStopsWaiting(t *testing.T) {
 	require.NoError(t, w.d.blocked("checkout has diverged from the remote branch"))
 	assert.Nil(t, w.status().Waiting)
 }
+
+func TestWaitingForCI(t *testing.T) {
+	w := newWorld(t, stack())
+	assert.False(t, w.d.WaitingForCI())
+	w.push("c2", "x", stack(), "web/a.go")
+	w.ci["c2"] = ci.Pending
+	require.NoError(t, w.d.Poll(ctx))
+	assert.True(t, w.d.WaitingForCI())
+}

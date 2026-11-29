@@ -119,11 +119,12 @@ func runDeployer() int {
 			}
 			return 0
 		}
-		// On the clock (every 30 minutes: at :00 and :30), whenever it started.
+		// On the clock (every 30 minutes: at :00 and :30), whenever it
+		// started; every couple of minutes while a commit waits for CI.
 		select {
 		case <-ctx.Done():
 			return 0
-		case <-time.After(time.Until(deployer.NextCheck(time.Now(), cfg.Interval))):
+		case <-time.After(time.Until(deployer.NextWake(time.Now(), cfg.Interval, d.WaitingForCI()))):
 		}
 	}
 }

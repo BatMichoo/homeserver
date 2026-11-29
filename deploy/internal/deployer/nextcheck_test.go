@@ -33,3 +33,12 @@ func TestNextCheckStartsAgainAtMidnight(t *testing.T) {
 	assert.Equal(t, time.Date(2026, 11, 30, 0, 0, 0, 0, loc),
 		NextCheck(time.Date(2026, 11, 29, 21, 0, 0, 0, loc), 7*time.Hour))
 }
+
+func TestNextWakeSoonerWhileWaitingForCI(t *testing.T) {
+	loc := time.FixedZone("EET", 2*3600)
+	now := time.Date(2026, 11, 29, 13, 30, 1, 0, loc)
+	assert.Equal(t, time.Date(2026, 11, 29, 14, 0, 0, 0, loc), NextWake(now, 30*time.Minute, false))
+	assert.Equal(t, now.Add(CIRecheck), NextWake(now, 30*time.Minute, true), "CI may finish seconds later")
+	late := time.Date(2026, 11, 29, 13, 59, 0, 0, loc)
+	assert.Equal(t, time.Date(2026, 11, 29, 14, 0, 0, 0, loc), NextWake(late, 30*time.Minute, true), "the regular check is sooner")
+}

@@ -336,7 +336,7 @@ make autodeploy
 This starts the `deployer` container (code in `deploy/`). Every 30 minutes
 (`DEPLOY_INTERVAL`), on the clock (at :00 and :30, counted from midnight in
 the container's time zone, UTC unless `TZ` is set), it checks GitHub for a
-new commit on `main`. Pushing to
+new commit on `main`; while a commit waits for its CI, every 2 minutes. Pushing to
 `main` is the only way anything gets deployed. For each new commit:
 
 1. **It waits for CI.** A commit whose CI failed is skipped for good. If

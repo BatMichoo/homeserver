@@ -21,3 +21,18 @@ func NextCheck(now time.Time, every time.Duration) time.Time {
 	}
 	return next
 }
+
+// CIRecheck is how soon to look again while a commit waits for its CI:
+// CI often finishes moments after a check, and the regular one could be
+// half an hour away.
+const CIRecheck = 2 * time.Minute
+
+// NextWake is when the deployer's loop runs next: the regular check on the
+// clock, or sooner (CIRecheck) while a commit waits for its CI.
+func NextWake(now time.Time, every time.Duration, waitingForCI bool) time.Time {
+	next := NextCheck(now, every)
+	if soon := now.Add(CIRecheck); waitingForCI && soon.Before(next) {
+		return soon
+	}
+	return next
+}
