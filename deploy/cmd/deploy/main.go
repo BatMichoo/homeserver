@@ -83,7 +83,7 @@ func runDeployer() int {
 		logger.Print(err)
 		return 1
 	}
-	logger.Printf("watching %s@%s every %s", cfg.Repo, cfg.Branch, cfg.Interval)
+	logger.Printf("watching %s@%s every %s, on the clock", cfg.Repo, cfg.Branch, cfg.Interval)
 	if err := d.Resume(ctx); err != nil {
 		logger.Printf("resume: %v", err)
 	}
@@ -104,10 +104,11 @@ func runDeployer() int {
 			}
 			return 0
 		}
+		// On the clock (every 30 minutes: at :00 and :30), whenever it started.
 		select {
 		case <-ctx.Done():
 			return 0
-		case <-time.After(cfg.Interval):
+		case <-time.After(time.Until(deployer.NextCheck(time.Now(), cfg.Interval))):
 		}
 	}
 }
