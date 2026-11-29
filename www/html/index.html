@@ -866,7 +866,12 @@
 
         const list = document.getElementById("server-container-list");
         list.replaceChildren();
-        for (const c of l.containers || []) {
+        // Only the apps for now, by the names on their cards.
+        const apps = { media: "Media", expenser: "Expenser", auth: "account" };
+        const order = Object.keys(apps); // as the cards are
+        const shown = (l.containers || []).filter((c) => c.service in apps);
+        shown.sort((a, b) => order.indexOf(a.service) - order.indexOf(b.service));
+        for (const c of shown) {
           const item = document.createElement("li");
           let level, word;
           if (c.state === "running") {
@@ -881,7 +886,8 @@
             level = c.state === "restarting" ? "warn" : "bad";
           }
           if (level === "bad" || level === "warn") problem = true;
-          let text = c.service + " · " + (TEXTS.en["c." + word] ? t("c." + word) : word);
+          const name = TEXTS.en[apps[c.service]] ? t(apps[c.service]) : apps[c.service];
+          let text = name + " · " + (TEXTS.en["c." + word] ? t("c." + word) : word);
           if (c.restarts > 0) text += " · " + t("restarts", c.restarts);
           mark(item, level, text);
           list.append(item);
