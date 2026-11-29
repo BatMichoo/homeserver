@@ -243,13 +243,13 @@
     <header class="header-section" id="header">
       <div class="header-left">
         <details class="settings-menu">
-          <summary aria-label="Settings" title="Settings">
+          <summary aria-label="Settings" title="Settings" data-t-label="settings">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none"
               stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
-            <span>Settings</span>
+            <span data-t="settings">Settings</span>
           </summary>
           <div class="settings-panel">
             <div class="settings-row">
@@ -258,31 +258,45 @@
                   stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
                 </svg>
-                Theme
+                <span data-t="theme">Theme</span>
               </span>
-              <div class="segmented" role="group" aria-label="Theme">
+              <div class="segmented" role="group" aria-label="Theme" data-t-label="theme">
                 <button type="button" class="theme-option" data-theme="light">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <circle cx="12" cy="12" r="4" /><path d="M12 2v2" /><path d="M12 20v2" /><path d="M2 12h2" /><path d="M20 12h2" />
                     <path d="m4.93 4.93 1.41 1.41" /><path d="m17.66 17.66 1.41 1.41" /><path d="m6.34 17.66-1.41 1.41" /><path d="m19.07 4.93-1.41 1.41" />
                   </svg>
-                  Light
+                  <span data-t="light">Light</span>
                 </button>
                 <button type="button" class="theme-option" data-theme="dark">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none"
                     stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
                   </svg>
-                  Dark
+                  <span data-t="dark">Dark</span>
                 </button>
+              </div>
+            </div>
+            <!-- The language every home server app shares (homeserver_lang). -->
+            <div class="settings-row">
+              <span class="settings-label">
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none"
+                  stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" /><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20" /><path d="M2 12h20" />
+                </svg>
+                <span data-t="language">Language</span>
+              </span>
+              <div class="segmented language-switcher" role="group" aria-label="Language" data-t-label="language">
+                <button type="button" class="lang-btn" data-lang="en">EN</button>
+                <button type="button" class="lang-btn" data-lang="bg">BG</button>
               </div>
             </div>
           </div>
         </details>
       </div>
 
-      <h3>Home server</h3>
+      <h3 data-t="home_server">Home server</h3>
 
       <div class="header-right">
         <nav id="nav"></nav>
@@ -292,7 +306,7 @@
     <div class="container">
       <main id="content">
         <div class="dashboard">
-          <section class="hero" aria-label="Clock and status">
+          <section class="hero" aria-label="Clock and status" data-t-label="clock_and_status">
             <div>
               <div id="greeting" class="greeting">&nbsp;</div>
               <div id="clock" class="clock-time">00:00</div>
@@ -311,49 +325,58 @@
               <span class="badge" hidden></span>
               <span class="tile-icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-film" /></svg></span>
               <span class="tile-name">Media</span>
-              <span class="tile-desc">Films and series, and downloads</span>
+              <span class="tile-desc" data-t="desc_media">Films and series, and downloads</span>
             </a>
 
             <a class="tile app-card" data-app="expenser" data-name="Expenser" href="/go/expenser">
               <span class="badge" hidden></span>
               <span class="tile-icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-receipt" /></svg></span>
               <span class="tile-name">Expenser</span>
-              <span class="tile-desc">Expenses, groceries and bill reminders</span>
+              <span class="tile-desc" data-t="desc_expenser">Expenses, groceries and bill reminders</span>
             </a>
 
-            <a class="tile app-card" data-app="auth" data-name="Account" href="/go/auth">
+            <a class="tile app-card" data-app="auth" data-name="Account" data-t-name="account" href="/go/auth">
               <span class="badge" hidden></span>
               <span class="tile-icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-user" /></svg></span>
-              <span class="tile-name">Account</span>
-              <span class="tile-desc">Your login, name and password</span>
+              <span class="tile-name" data-t="account">Account</span>
+              <span class="tile-desc" data-t="desc_account">Your login, name and password</span>
             </a>
 
             <section class="tile" id="server-status" aria-labelledby="server-title">
               <span class="badge" id="server-badge" hidden></span>
               <span class="tile-icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-server" /></svg></span>
-              <h2 class="tile-name" id="server-title">Server</h2>
+              <h2 class="tile-name" id="server-title" data-t="server">Server</h2>
               <p class="note" id="server-summary">No deploys yet.</p>
               <div class="rows" id="server-rows" hidden>
-                <div class="row" id="row-deploy-line"><span>Last deploy</span><span id="row-deploy"></span></div>
-                <div class="row" id="row-running-line"><span>Running</span><span id="row-running"></span></div>
-                <div class="row" id="row-apps-line" hidden><span>Apps</span><span id="row-apps"></span></div>
-                <div class="row" id="row-cert-line" hidden><span>Certificate</span><span id="row-cert"></span></div>
+                <div class="row" id="row-deploy-line"><span data-t="last_deploy">Last deploy</span><span id="row-deploy"></span></div>
+                <div class="row" id="row-running-line"><span data-t="running_commit">Running</span><span id="row-running"></span></div>
+                <div class="row" id="row-apps-line" hidden><span data-t="apps">Apps</span><span id="row-apps"></span></div>
+                <div class="row" id="row-cert-line" hidden><span data-t="certificate">Certificate</span><span id="row-cert"></span></div>
               </div>
               <ul class="held" id="server-held" hidden></ul>
               <p class="note" id="server-stale" hidden></p>
-              <a class="link" href="#device">Set up a device</a>
+              <a class="link" href="#device" data-t="set_up_device">Set up a device</a>
             </section>
           </div>
 
           <section class="device" id="device">
-            <h2>Set up a device</h2>
-            <p>
+            <h2 data-t="set_up_device">Set up a device</h2>
+            <p data-only-lang="en">
               To open the home server's sites without warnings, a phone or laptop
               trusts the home certificate authority once:
               <a href="/rootCA.crt" download>download rootCA.crt</a>. On a device
               that doesn't trust it yet, open
-              <code>http://<span id="address">this address</span>/rootCA.crt</code>
+              <code>http://<span class="address">this address</span>/rootCA.crt</code>
               (plain HTTP) instead.
+            </p>
+            <p data-only-lang="bg" hidden>
+              За да отваря сайтовете на домашния сървър без предупреждения,
+              телефонът или лаптопът трябва веднъж да се довери на домашния
+              удостоверяващ орган:
+              <a href="/rootCA.crt" download>изтеглете rootCA.crt</a>. На устройство,
+              което още не му се доверява, отворете вместо това
+              <code>http://<span class="address">този адрес</span>/rootCA.crt</code>
+              (обикновен HTTP).
             </p>
           </section>
         </div>
@@ -361,28 +384,122 @@
     </div>
 
     <footer>
-      <p>&copy; <span id="year">2026</span> Home server. All rights reserved.</p>
+      <p>&copy; <span id="year">2026</span> <span data-t="footer">Home server. All rights reserved.</span></p>
     </footer>
 
     <script src="/theme/js/theme.js" defer></script>
     <script>
+      // --- Language: English or Bulgarian, chosen in Settings and shared by
+      // every home server app through the homeserver_lang cookie (for this
+      // domain and its subdomains, or this address only when opened by IP).
+      const TEXTS = {
+        en: {
+          settings: "Settings", theme: "Theme", light: "Light", dark: "Dark", language: "Language",
+          home_server: "Home server", clock_and_status: "Clock and status",
+          desc_media: "Films and series, and downloads",
+          desc_expenser: "Expenses, groceries and bill reminders",
+          account: "Account", desc_account: "Your login, name and password",
+          server: "Server", last_deploy: "Last deploy", running_commit: "Running", apps: "Apps",
+          certificate: "Certificate", set_up_device: "Set up a device",
+          footer: "Home server. All rights reserved.",
+          good_night: "Good night", good_morning: "Good morning", good_afternoon: "Good afternoon", good_evening: "Good evening",
+          checking: "Checking…", running: "Running", down: "Down",
+          all_apps_running: "All apps running", app_down: "{0} is down", apps_down: "{0} apps down",
+          apps_up: "{0} of {1} up",
+          no_deploys: "No deploys yet.",
+          "result.deployed": "Deployed", "result.partial": "Deployed, with services held back",
+          "result.rolled-back": "Rolled back", "result.ci-failed": "Skipped (CI failed)",
+          "result.blocked": "Waiting (checkout can't be updated)", "result.backup-failed": "Waiting (backup failed)",
+          "result.build-failed": "Waiting (building or pulling images failed; will try again)",
+          "result.rollback-failed": "Rollback failed (needs a look)",
+          just_now: "just now", min_ago: "{0} min ago", h_ago: "{0} h ago", days_ago: "{0} days ago",
+          deployed_ago: "Deployed {0}", held: "{0} is held on its previous version: {1}",
+          stale: "The deployer hasn't reported since {0}; is it running?",
+          cert_until: "until {0}", cert_expired: "Certificate expired", cert_expires: "Certificate expires {0}",
+          cert_ok: "Certificate OK", needs_look: "Needs a look", healthy: "Healthy",
+        },
+        bg: {
+          settings: "Настройки", theme: "Тема", light: "Светла", dark: "Тъмна", language: "Език",
+          home_server: "Домашен сървър", clock_and_status: "Часовник и състояние",
+          desc_media: "Филми и сериали, и изтегляния",
+          desc_expenser: "Разходи, покупки и напомняния за сметки",
+          account: "Профил", desc_account: "Вашият вход, име и парола",
+          server: "Сървър", last_deploy: "Последно обновяване", running_commit: "Работи", apps: "Приложения",
+          certificate: "Сертификат", set_up_device: "Настройка на устройство",
+          footer: "Домашен сървър. Всички права запазени.",
+          good_night: "Лека нощ", good_morning: "Добро утро", good_afternoon: "Добър ден", good_evening: "Добър вечер",
+          checking: "Проверка…", running: "Работи", down: "Не работи",
+          all_apps_running: "Всички приложения работят", app_down: "{0} не работи", apps_down: "{0} приложения не работят",
+          apps_up: "{0} от {1} работят",
+          no_deploys: "Още няма обновявания.",
+          "result.deployed": "Обновено", "result.partial": "Обновено, някои услуги са задържани",
+          "result.rolled-back": "Върнато назад", "result.ci-failed": "Пропуснато (CI не мина)",
+          "result.blocked": "Изчаква (кодът не може да се обнови)", "result.backup-failed": "Изчаква (резервното копие не успя)",
+          "result.build-failed": "Изчаква (образите не се изградиха или изтеглиха; ще опита пак)",
+          "result.rollback-failed": "Връщането назад не успя (трябва да се погледне)",
+          just_now: "току-що", min_ago: "преди {0} мин", h_ago: "преди {0} ч", days_ago: "преди {0} дни",
+          deployed_ago: "Обновено {0}", held: "{0} е задържана на предишната си версия: {1}",
+          stale: "Обновяващата услуга не се е обаждала от {0}; работи ли?",
+          cert_until: "до {0}", cert_expired: "Сертификатът е изтекъл", cert_expires: "Сертификатът изтича на {0}",
+          cert_ok: "Сертификатът е наред", needs_look: "Трябва да се погледне", healthy: "Всичко е наред",
+        },
+      };
+      let lang = (document.cookie.match(/(?:^|; )homeserver_lang=(en|bg)/) || [])[1] || "en";
+      // t is the text for key in the chosen language, {0}, {1}… filled in.
+      function t(key, ...args) {
+        const text = TEXTS[lang][key] ?? TEXTS.en[key] ?? key;
+        return text.replace(/\{(\d)\}/g, (_, i) => args[i]);
+      }
+      // locale is for dates: Bulgarian ones in Bulgarian, else the device's.
+      const locale = () => (lang === "bg" ? "bg-BG" : []);
+
+      function applyLanguage() {
+        document.documentElement.lang = lang;
+        document.title = t("home_server");
+        document.querySelectorAll("[data-t]").forEach((el) => (el.textContent = t(el.dataset.t)));
+        document.querySelectorAll("[data-t-label]").forEach((el) => {
+          el.setAttribute("aria-label", t(el.dataset.tLabel));
+          if (el.hasAttribute("title")) el.title = t(el.dataset.tLabel);
+        });
+        document.querySelectorAll("[data-only-lang]").forEach((el) => (el.hidden = el.dataset.onlyLang !== lang));
+        document.querySelectorAll(".lang-btn").forEach((b) => {
+          b.classList.toggle("active", b.dataset.lang === lang);
+          b.setAttribute("aria-pressed", String(b.dataset.lang === lang));
+        });
+      }
+
+      function chooseLanguage(next) {
+        if (next === lang) return;
+        lang = next;
+        let cookie = "homeserver_lang=" + lang + "; Path=/; Max-Age=31536000; SameSite=Lax";
+        if (document.body.dataset.themeCookieDomain) cookie += "; Domain=" + document.body.dataset.themeCookieDomain;
+        if (location.protocol === "https:") cookie += "; Secure";
+        document.cookie = cookie;
+        applyLanguage();
+        updateClock();
+        updateApps();
+        updateServer();
+      }
+      document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => chooseLanguage(b.dataset.lang)));
+      applyLanguage();
+
       function updateClock() {
         const now = new Date();
         document.getElementById("clock").textContent =
           String(now.getHours()).padStart(2, "0") + ":" + String(now.getMinutes()).padStart(2, "0");
-        document.getElementById("date").textContent = now.toLocaleDateString([], {
+        document.getElementById("date").textContent = now.toLocaleDateString(locale(), {
           weekday: "long",
           month: "long",
           day: "numeric",
         });
         const hour = now.getHours();
         document.getElementById("greeting").textContent =
-          hour < 5 ? "Good night" : hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening";
+          t(hour < 5 ? "good_night" : hour < 12 ? "good_morning" : hour < 18 ? "good_afternoon" : "good_evening");
       }
       updateClock();
       setInterval(updateClock, 1000);
       document.getElementById("year").textContent = new Date().getFullYear();
-      document.getElementById("address").textContent = location.host;
+      document.querySelectorAll(".address").forEach((el) => (el.textContent = location.host));
 
       // A chip or badge: text after a coloured dot (ok, warn, bad, or none).
       function mark(el, level, text) {
@@ -401,7 +518,7 @@
         await Promise.all(
           cards.map(async (card) => {
             const badge = card.querySelector(".badge");
-            if (badge.hidden) mark(badge, "", "Checking…");
+            if (badge.hidden) mark(badge, "", t("checking"));
             let up = false;
             try {
               const response = await fetch("/status/" + card.dataset.app, {
@@ -410,8 +527,8 @@
               });
               up = response.ok;
             } catch {}
-            mark(badge, up ? "ok" : "bad", up ? "Running" : "Down");
-            if (!up) down.push(card.dataset.name);
+            mark(badge, up ? "ok" : "bad", t(up ? "running" : "down"));
+            if (!up) down.push(card.dataset.tName ? t(card.dataset.tName) : card.dataset.name);
           }),
         );
         appsDown = down;
@@ -419,35 +536,27 @@
           document.getElementById("chip-apps"),
           down.length ? "bad" : "ok",
           down.length === 0
-            ? "All apps running"
+            ? t("all_apps_running")
             : down.length === 1
-              ? down[0] + " is down"
-              : down.length + " apps down",
+              ? t("app_down", down[0])
+              : t("apps_down", down.length),
         );
-        document.getElementById("row-apps").textContent = cards.length - down.length + " of " + cards.length + " up";
+        document.getElementById("row-apps").textContent = t("apps_up", cards.length - down.length, cards.length);
         document.getElementById("row-apps-line").hidden = false;
         updateServerBadge();
       }
 
       // --- Server: the deployer's status (deploy/), when it runs.
-      const results = {
-        deployed: "Deployed",
-        partial: "Deployed, with services held back",
-        "rolled-back": "Rolled back",
-        "ci-failed": "Skipped (CI failed)",
-        blocked: "Waiting (checkout can't be updated)",
-        "backup-failed": "Waiting (backup failed)",
-        "build-failed": "Waiting (building or pulling images failed; will try again)",
-        "rollback-failed": "Rollback failed (needs a look)",
-      };
+      // result is how a deploy's outcome reads; one it doesn't know reads as is.
+      const result = (r) => (TEXTS.en["result." + r] ? t("result." + r) : r);
 
       function ago(iso) {
         const minutes = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
-        if (minutes < 1) return "just now";
-        if (minutes < 60) return minutes + " min ago";
+        if (minutes < 1) return t("just_now");
+        if (minutes < 60) return t("min_ago", minutes);
         const hours = Math.round(minutes / 60);
-        if (hours < 48) return hours + " h ago";
-        return Math.round(hours / 24) + " days ago";
+        if (hours < 48) return t("h_ago", hours);
+        return t("days_ago", Math.round(hours / 24));
       }
 
       let serverProblem = false; // a failed deploy, held services or a stale deployer
@@ -465,7 +574,7 @@
           status = await response.json();
           if (status.version !== 1) throw new Error("unknown status version");
         } catch {
-          summary.textContent = "No deploys yet.";
+          summary.textContent = t("no_deploys");
           summary.hidden = false;
           rows.hidden = held.hidden = stale.hidden = true;
           chipDeploy.hidden = chipCert.hidden = true;
@@ -491,20 +600,20 @@
         document.getElementById("row-running-line").hidden = !deployed;
         rows.hidden = false;
         if (good || !last || last.kind !== status.last_result) {
-          summary.textContent = "No deploys yet.";
+          summary.textContent = t("no_deploys");
           summary.hidden = deployed;
         } else {
           // Something went wrong with a newer commit: say which, and when.
           summary.textContent =
-            (results[status.last_result] || status.last_result) +
+            result(status.last_result) +
             (last.commit ? " " + last.commit.slice(0, 7) : "") +
             ", " + ago(last.time) + ": " + last.message;
           summary.hidden = false;
         }
         if (good && deployed) {
-          mark(chipDeploy, "ok", "Deployed " + ago(d.at));
+          mark(chipDeploy, "ok", t("deployed_ago", ago(d.at)));
         } else if (!good) {
-          mark(chipDeploy, "warn", results[status.last_result] || status.last_result);
+          mark(chipDeploy, "warn", result(status.last_result));
         } else {
           chipDeploy.hidden = true;
         }
@@ -512,7 +621,7 @@
         held.replaceChildren();
         for (const h of status.held || []) {
           const item = document.createElement("li");
-          item.textContent = h.service + " is held on its previous version: " + h.reason;
+          item.textContent = t("held", h.service, h.reason);
           held.append(item);
         }
         held.hidden = held.children.length === 0;
@@ -521,19 +630,19 @@
         const isStale =
           status.updated_at && Date.now() - new Date(status.updated_at).getTime() > 2 * 3600 * 1000;
         stale.textContent = isStale
-          ? "The deployer hasn't reported since " + ago(status.updated_at) + "; is it running?"
+          ? t("stale", ago(status.updated_at))
           : "";
         stale.hidden = !isStale;
 
         if (status.cert_expiry) {
           const expiry = new Date(status.cert_expiry);
           const days = (expiry.getTime() - Date.now()) / 86400000;
-          const date = expiry.toLocaleDateString([], { day: "numeric", month: "short", year: "numeric" });
-          document.getElementById("row-cert").textContent = "until " + date;
+          const date = expiry.toLocaleDateString(locale(), { day: "numeric", month: "short", year: "numeric" });
+          document.getElementById("row-cert").textContent = t("cert_until", date);
           document.getElementById("row-cert-line").hidden = false;
-          if (days < 0) mark(chipCert, "bad", "Certificate expired");
-          else if (days < 30) mark(chipCert, "warn", "Certificate expires " + date);
-          else mark(chipCert, "ok", "Certificate OK");
+          if (days < 0) mark(chipCert, "bad", t("cert_expired"));
+          else if (days < 30) mark(chipCert, "warn", t("cert_expires", date));
+          else mark(chipCert, "ok", t("cert_ok"));
         } else {
           document.getElementById("row-cert-line").hidden = true;
           chipCert.hidden = true;
@@ -546,7 +655,7 @@
       function updateServerBadge() {
         const badge = document.getElementById("server-badge");
         const problem = serverProblem || (appsDown !== null && appsDown.length > 0);
-        mark(badge, problem ? "warn" : "ok", problem ? "Needs a look" : "Healthy");
+        mark(badge, problem ? "warn" : "ok", t(problem ? "needs_look" : "healthy"));
       }
 
       updateApps();
