@@ -3,7 +3,7 @@ module github.com/BatMichoo/homeserver/auth
 go 1.23.0
 
 require (
-	github.com/BatMichoo/theme v0.2.0
+	github.com/BatMichoo/theme v0.3.0
 	github.com/PuerkitoBio/goquery v1.10.3
 	github.com/gin-gonic/gin v1.10.1
 	github.com/lib/pq v1.10.9

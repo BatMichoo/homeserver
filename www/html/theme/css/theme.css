@@ -1157,3 +1157,19 @@ select {
   margin: 0;
   padding: 0;
 }
+
+/* ---------------------------------------------------------------------
+   One focus ring in every app, for keyboards and the TV remote, readable
+   from a sofa. Later than the rules above that turn outlines off, and as
+   specific as the sheet's fields and the toast's close button, so it wins
+   everywhere.
+   --------------------------------------------------------------------- */
+:is(a, button, input, select, textarea, summary, [tabindex]):focus-visible,
+.sheet .sheet-form input:not([type="radio"]):focus-visible,
+.sheet .sheet-form select:focus-visible,
+.sheet .sheet-form textarea:focus-visible,
+#toast .toast .toast-close:focus-visible,
+.chip input:focus-visible + span {
+  outline: 3px solid var(--highlight-sec);
+  outline-offset: 3px;
+}

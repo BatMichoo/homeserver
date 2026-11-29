@@ -117,7 +117,10 @@
       a.tile:focus-visible {
         transform: translateY(-3px);
         border-color: var(--highlight-sec);
-        outline: none;
+      }
+      /* Focused (keyboard, TV remote): the theme's ring, as in every app. */
+      a.tile:focus-visible {
+        outline-offset: 4px;
       }
       .tile-icon {
         display: grid;
@@ -471,6 +474,9 @@
     </footer>
 
     <script src="/theme/js/theme.js" defer></script>
+    <!-- The arrow keys (a TV remote) move between tiles, links and the
+         settings, as in every app. -->
+    <script src="/theme/js/remote.js" defer></script>
     <script>
       // --- Language: English or Bulgarian, chosen in Settings and shared by
       // every home server app through the homeserver_lang cookie (for this
