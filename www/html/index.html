@@ -88,10 +88,16 @@
       .bad .dot { background: var(--danger); opacity: 1; }
 
       /* Cards: one per app, and the server. */
+      /* The app cards share their row's width between them (wrapping on a
+         narrow screen); the server card has a row of its own below. */
       .tiles {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+        display: flex;
+        flex-wrap: wrap;
         gap: 1rem;
+      }
+      .tiles > .tile {
+        flex: 1 1 14rem;
+        min-width: 0;
       }
       .tile {
         position: relative;
@@ -166,10 +172,9 @@
         color: var(--text-muted);
         font-size: 0.85rem;
       }
-      /* The server card takes the whole last row, its lines in two columns
-         when there is room. */
-      #server-status {
-        grid-column: 1 / -1;
+      /* The server card's lines in columns when there is room. */
+      .tiles > #server-status {
+        flex-basis: 100%;
       }
       #server-status .rows {
         display: grid;
