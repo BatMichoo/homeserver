@@ -2,8 +2,11 @@ package state
 
 import (
 	"encoding/json"
+	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -21,6 +24,7 @@ type status struct {
 	LastResult string        `json:"last_result"`
 	Held       []statusHeld  `json:"held"`
 	CertExpiry *time.Time    `json:"cert_expiry"`
+	BootedAt   *time.Time    `json:"booted_at,omitempty"`
 	Events     []statusEvent `json:"events"`
 	UpdatedAt  time.Time     `json:"updated_at"`
 }
@@ -48,6 +52,9 @@ func WriteStatus(dir string, s *State, now time.Time) error {
 		e := s.CertExpiry
 		st.CertExpiry = &e
 	}
+	if b, ok := bootedAt(now); ok {
+		st.BootedAt = &b
+	}
 	var names []string
 	for n := range s.Held {
 		names = append(names, n)
@@ -69,4 +76,26 @@ func WriteStatus(dir string, s *State, now time.Time) error {
 		return err
 	}
 	return writeAtomic(filepath.Join(dir, "public", "status.json"), b, 0o644)
+}
+
+// uptimeFile is the kernel's uptime in seconds (first field). It is the
+// host's even inside a container, so the dashboard can show when the
+// server started and how long it has been up.
+var uptimeFile = "/proc/uptime"
+
+// bootedAt is when the server started, to the second; false when unknown.
+func bootedAt(now time.Time) (time.Time, bool) {
+	b, err := os.ReadFile(uptimeFile)
+	if err != nil {
+		return time.Time{}, false
+	}
+	fields := strings.Fields(string(b))
+	if len(fields) == 0 {
+		return time.Time{}, false
+	}
+	secs, err := strconv.ParseFloat(fields[0], 64)
+	if err != nil || secs < 0 {
+		return time.Time{}, false
+	}
+	return now.UTC().Add(-time.Duration(secs * float64(time.Second))).Truncate(time.Second), true
 }

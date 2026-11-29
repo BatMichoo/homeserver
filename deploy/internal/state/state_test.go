@@ -195,6 +195,23 @@ func TestStatusUsesGivenTime(t *testing.T) {
 	assert.Contains(t, string(b), `"updated_at": "2026-11-15T10:00:00Z"`)
 }
 
+func TestStatusBootedAt(t *testing.T) {
+	dir := t.TempDir()
+	up := filepath.Join(dir, "uptime")
+	require.NoError(t, os.WriteFile(up, []byte("3600.25 7000.00\n"), 0o644))
+	old := uptimeFile
+	uptimeFile = up
+	t.Cleanup(func() { uptimeFile = old })
+	require.NoError(t, WriteStatus(dir, &State{}, t0))
+	b, _ := os.ReadFile(filepath.Join(dir, "public", "status.json"))
+	assert.Contains(t, string(b), `"booted_at": "2026-11-15T08:59:59Z"`, "up an hour and a quarter second at t0, to the second")
+
+	uptimeFile = filepath.Join(dir, "missing")
+	require.NoError(t, WriteStatus(dir, &State{}, t0))
+	b, _ = os.ReadFile(filepath.Join(dir, "public", "status.json"))
+	assert.NotContains(t, string(b), "booted_at", "left out when unknown")
+}
+
 func TestSkippedCapped(t *testing.T) {
 	s := &State{}
 	for i := 0; i < 250; i++ {

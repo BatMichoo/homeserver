@@ -394,6 +394,7 @@ are only added, never renamed, within version 1.
 | `last_result` | `deployed`, `partial`, `rolled-back`, `rollback-failed`, `build-failed`, `ci-failed`, `blocked` or `backup-failed` |
 | `held` | `[{service, commit, since, reason}]`: services on their previous version |
 | `cert_expiry` | when the TLS certificate expires, or `null` |
+| `booted_at` | when the server last started (from the kernel's uptime); left out when unknown |
 | `events` | the last 20 `{time, kind, commit, service, message}`, oldest first |
 
 - `make autodeploy-logs` shows what it's doing. `make autodeploy-stop`
