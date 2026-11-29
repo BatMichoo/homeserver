@@ -866,11 +866,14 @@
 
         const list = document.getElementById("server-container-list");
         list.replaceChildren();
-        // Only the apps for now, by the names on their cards.
+        // Every service but the ones that only build or set things up; the
+        // apps first, by the names and in the order of their cards.
+        const skip = ["android", "certs", "db-setup"];
         const apps = { media: "Media", expenser: "Expenser", auth: "account" };
-        const order = Object.keys(apps); // as the cards are
-        const shown = (l.containers || []).filter((c) => c.service in apps);
-        shown.sort((a, b) => order.indexOf(a.service) - order.indexOf(b.service));
+        const order = Object.keys(apps);
+        const rank = (c) => (c.service in apps ? order.indexOf(c.service) : order.length);
+        const shown = (l.containers || []).filter((c) => !skip.includes(c.service));
+        shown.sort((a, b) => rank(a) - rank(b) || a.service.localeCompare(b.service));
         for (const c of shown) {
           const item = document.createElement("li");
           let level, word;
@@ -886,7 +889,8 @@
             level = c.state === "restarting" ? "warn" : "bad";
           }
           if (level === "bad" || level === "warn") problem = true;
-          const name = TEXTS.en[apps[c.service]] ? t(apps[c.service]) : apps[c.service];
+          const label = apps[c.service] || c.service;
+          const name = c.service in apps && TEXTS.en[label] ? t(label) : label;
           let text = name + " · " + (TEXTS.en["c." + word] ? t("c." + word) : word);
           if (c.restarts > 0) text += " · " + t("restarts", c.restarts);
           mark(item, level, text);
