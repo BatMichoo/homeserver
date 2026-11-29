@@ -19,7 +19,7 @@ CRT_FILE := $(CERT_FOLDER)/homeserver.lan.crt
 reload_nginx = if [ -n "$$($(COMPOSE) ps -q --status running nginx)" ]; then $(COMPOSE) exec -T nginx nginx -s reload -c /etc/nginx/main/nginx.conf; fi
 
 .PHONY: up down check test smoke theme certs renew-certs ca-backup ca-restore app-backup app-restore android-test clean \
-	autodeploy autodeploy-stop autodeploy-logs deploy-e2e
+	autodeploy autodeploy-stop autodeploy-logs deploy-e2e deploy-selfupdate-e2e
 
 # The shared look (github.com/BatMichoo/theme) the dashboard uses. Its files
 # are copied into www/html/theme/ and committed; `make theme` refreshes them
@@ -88,6 +88,12 @@ test:
 # deploy-e2e runs the deployer for real on a small fixture project.
 deploy-e2e:
 	scripts/deploy-e2e.sh
+
+# deploy-selfupdate-e2e runs the deployer image in Docker on a fixture
+# project and checks it replaces itself (and comes back from a broken
+# version). Takes a few minutes.
+deploy-selfupdate-e2e:
+	scripts/deploy-selfupdate-e2e.sh
 
 # theme copies the theme's files at THEME_VERSION into www/html/theme/.
 theme:

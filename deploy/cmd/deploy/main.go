@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -24,6 +25,8 @@ import (
 	"github.com/BatMichoo/homeserver/deploy/internal/git"
 	"github.com/BatMichoo/homeserver/deploy/internal/live"
 	"github.com/BatMichoo/homeserver/deploy/internal/run"
+	"github.com/BatMichoo/homeserver/deploy/internal/selfupdate"
+	"github.com/BatMichoo/homeserver/deploy/internal/state"
 	"github.com/BatMichoo/homeserver/deploy/internal/tlsinfo"
 )
 
@@ -32,10 +35,12 @@ func main() {
 	switch {
 	case len(args) > 0 && args[0] == "lint":
 		os.Exit(lint(args[1:], os.Stdin, os.Stdout))
+	case len(args) > 0 && args[0] == "self-update":
+		os.Exit(selfUpdate())
 	case len(args) == 0 || args[0] == "run":
 		os.Exit(runDeployer())
 	}
-	fmt.Fprintln(os.Stderr, "usage: deploy [run] | deploy lint --project-dir <dir>")
+	fmt.Fprintln(os.Stderr, "usage: deploy [run] | deploy self-update | deploy lint --project-dir <dir>")
 	os.Exit(2)
 }
 
@@ -79,6 +84,9 @@ func runDeployer() int {
 		Expiry: tlsinfo.Expiry,
 		Now:    time.Now,
 		Log:    logger,
+		StartSelfUpdate: func() error {
+			return startSelfUpdate(c, logger)
+		},
 	})
 	if err != nil {
 		logger.Print(err)
@@ -87,7 +95,7 @@ func runDeployer() int {
 	go writeLive(ctx, cfg.StateDir, c, logger)
 	logger.Printf("watching %s@%s every %s, on the clock", cfg.Repo, cfg.Branch, cfg.Interval)
 	// A fresh status.json first: an update a crashed run left on it isn't
-	// running any more.
+	// running any more, and a self-update helper waits for it.
 	if err := d.Touch(); err != nil {
 		logger.Printf("status: %v", err)
 	}
@@ -118,6 +126,64 @@ func runDeployer() int {
 		case <-time.After(time.Until(deployer.NextCheck(time.Now(), cfg.Interval))):
 		}
 	}
+}
+
+// startSelfUpdate starts the helper container that replaces this
+// deployer with the checkout's version: the deployer service itself, run
+// once as `deploy self-update` (its mounts, user and groups) on the
+// current image. Nothing to do when one is already running.
+func startSelfUpdate(c compose.Client, logger *log.Logger) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	p, err := c.Config(ctx)
+	if err != nil {
+		return err
+	}
+	name := p.Name + "-deployer-update"
+	ids, err := c.R.Run(ctx, c.Dir, nil, "docker", "ps", "-aq", "--filter", "name=^/"+name+"$")
+	if err != nil {
+		return err
+	}
+	if strings.TrimSpace(string(ids)) != "" {
+		logger.Printf("self-update: %s is already running", name)
+		return nil
+	}
+	_, err = c.R.Run(ctx, c.Dir, nil, "docker", "compose", "--project-directory", c.Dir,
+		"-f", filepath.Join(c.Dir, compose.BaseFile), "--profile", "autodeploy",
+		"run", "-d", "--rm", "--no-deps", "--name", name, selfupdate.Service, "self-update")
+	return err
+}
+
+// selfUpdate is `deploy self-update`, in the helper container: swap the
+// deployer for the checkout's version, or put the previous one back.
+func selfUpdate() int {
+	logger := log.New(os.Stdout, "deploy self-update: ", log.LstdFlags)
+	dir, err := os.Getwd()
+	if err != nil {
+		logger.Print(err)
+		return 1
+	}
+	r := run.Exec{}
+	_, _ = r.Run(context.Background(), dir, nil, "git", "config", "--global", "--add", "safe.directory", dir)
+	stateDir := filepath.Join(dir, ".deploy")
+	u := &selfupdate.Updater{
+		R: r, Dir: dir, StateDir: stateDir,
+		// Waits for the deployer's round (a deploy can take a while).
+		Lock:  func() (func(), error) { return state.Lock(stateDir, 30*time.Minute) },
+		Now:   time.Now,
+		Sleep: time.Sleep,
+		Wait:  5 * time.Minute, Every: 5 * time.Second,
+	}
+	// Tests shorten the wait (DEPLOY_SELF_UPDATE_WAIT, e.g. 45s).
+	if w, err := time.ParseDuration(os.Getenv("DEPLOY_SELF_UPDATE_WAIT")); err == nil && w > 0 {
+		u.Wait = w
+	}
+	if err := u.Run(context.Background()); err != nil {
+		logger.Print(err)
+		return 1
+	}
+	logger.Print("running the new deployer")
+	return 0
 }
 
 // writeLive writes public/live.json now and every minute, for the

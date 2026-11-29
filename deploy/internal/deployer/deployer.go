@@ -9,8 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"maps"
+	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"time"
@@ -19,6 +22,7 @@ import (
 	"github.com/BatMichoo/homeserver/deploy/internal/compose"
 	"github.com/BatMichoo/homeserver/deploy/internal/config"
 	"github.com/BatMichoo/homeserver/deploy/internal/plan"
+	"github.com/BatMichoo/homeserver/deploy/internal/selfupdate"
 	"github.com/BatMichoo/homeserver/deploy/internal/state"
 )
 
@@ -82,6 +86,9 @@ type Deps struct {
 	Expiry  func(ctx context.Context, host, port string) (time.Time, error)
 	Now     func() time.Time
 	Log     *log.Logger
+	// StartSelfUpdate starts the helper that replaces this deployer with
+	// the checkout's version (cfg.SelfUpdate only).
+	StartSelfUpdate func() error
 }
 
 // Deployer deploys commits.
@@ -89,6 +96,9 @@ type Deployer struct {
 	Deps
 	st       *state.State
 	lockWait time.Duration // how long to wait for a manual make up to finish
+	// selfChanged: the commit being deployed changes the deployer itself
+	// (deploy/ or the compose file its service is in).
+	selfChanged bool
 }
 
 // New loads the state.
@@ -240,6 +250,10 @@ func (d *Deployer) Poll(ctx context.Context) error {
 		return err
 	}
 	defer unlock()
+	// How a swap of this deployer went (the helper finishes after it starts).
+	if err := d.RecordSelfUpdate(); err != nil {
+		d.Log.Printf("self-update result: %v", err)
+	}
 	if why, err := d.safe(ctx); err != nil || why != "" {
 		if err != nil {
 			return err
@@ -340,7 +354,16 @@ func (d *Deployer) apply(ctx context.Context, from, to string, old compose.Proje
 		return shared("compose config: " + err.Error())
 	}
 	p := plan.Make(old, cur, files)
+	d.selfChanged = false
 	for _, f := range files {
+		if strings.HasPrefix(f, "deploy/") || f == compose.BaseFile {
+			d.selfChanged = true
+		}
+	}
+	for _, f := range files {
+		if d.Cfg.SelfUpdate {
+			break // it updates itself once this deploy succeeds
+		}
 		if strings.HasPrefix(f, "deploy/") {
 			d.event("deployer-outdated", to, "", "the deployer changed; run make autodeploy to update it")
 			break
@@ -659,7 +682,54 @@ func (d *Deployer) finish(ctx context.Context, to string, heldBefore map[string]
 		d.event("deployed", to, "", subject)
 	}
 	d.readExpiry(ctx)
+	if err := d.save(); err != nil {
+		return err
+	}
+	return d.updateSelf(to)
+}
+
+// updateSelf starts replacing this deployer with the version just
+// deployed, when that changed it. The helper waits for this Poll to end
+// (the state lock), so the swap never interrupts a deploy.
+func (d *Deployer) updateSelf(to string) error {
+	if !d.selfChanged || !d.Cfg.SelfUpdate || d.StartSelfUpdate == nil {
+		return nil
+	}
+	d.selfChanged = false
+	if err := d.StartSelfUpdate(); err != nil {
+		d.st.LastResult = "deployer-update-failed"
+		d.event("deployer-update-failed", to, "deployer", "could not start the update: "+short500(err.Error())+"; run make autodeploy")
+		return d.save()
+	}
+	d.event("deployer-updating", to, "deployer", "replacing itself with this version")
 	return d.save()
+}
+
+// RecordSelfUpdate records (once) how the last self-update went: the
+// deployer calls it when it starts.
+func (d *Deployer) RecordSelfUpdate() error {
+	path := filepath.Join(d.Cfg.StateDir, "self-update.json") // selfupdate writes it
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var r selfupdate.Result
+	if err := json.Unmarshal(b, &r); err != nil {
+		r = selfupdate.Result{Message: "unreadable result: " + err.Error()}
+	}
+	if r.OK {
+		d.event("deployer-updated", "", "deployer", r.Message)
+	} else {
+		d.st.LastResult = "deployer-update-failed"
+		d.event("deployer-update-failed", "", "deployer", short500(r.Message))
+	}
+	if err := d.save(); err != nil {
+		return err
+	}
+	return os.Remove(path)
 }
 
 // releaseTags removes the held-image tags in from that keep isn't using.

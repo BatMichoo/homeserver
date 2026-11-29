@@ -409,8 +409,16 @@ exit_code}]`. Anything it can't read is left out.
 
 - `make autodeploy-logs` shows what it's doing. `make autodeploy-stop`
   stops it.
-- Changes to `deploy/` itself take effect after `make autodeploy` again
-  (the status shows a "deployer-outdated" event until then).
+- The deployer updates itself: after deploying a commit that changes
+  `deploy/` or `docker-compose.yaml`, it starts a short-lived helper
+  container (`<project>-deployer-update`) and goes back to sleep. The
+  helper waits for the deployer's round to end, builds the new deployer,
+  swaps it in and waits up to 5 minutes for it to report in; if it
+  doesn't, the previous deployer is put back and the dashboard shows
+  "deployer-update-failed" until the next deploy. `make autodeploy` is
+  only needed once, to start a deployer that has this (or to start over
+  when even the previous one won't run). `make deploy-selfupdate-e2e`
+  tests it.
 - **A held service** is retried by pushing a commit that changes it. To
   give up on holding one by hand: stop the deployer, delete
   `.deploy/override.yaml` and the service's entry under `Held` in

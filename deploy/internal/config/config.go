@@ -16,6 +16,7 @@ type Config struct {
 	Interval                              time.Duration
 	BackupKeep                            int
 	Once                                  bool   // one round, then exit
+	SelfUpdate                            bool   // replace itself after deploying a change to it
 	Dir                                   string // the checkout
 	StateDir                              string // Dir/.deploy
 }
@@ -35,8 +36,11 @@ func Load(getenv func(string) string, dir string) (*Config, error) {
 		CI:          get("DEPLOY_CI", "github"),
 		GitHubToken: get("GITHUB_TOKEN", ""),
 		Once:        get("DEPLOY_ONCE", "") == "1",
-		Dir:         dir,
-		StateDir:    filepath.Join(dir, ".deploy"),
+		// Only the deployer service turns this on: it runs in the compose
+		// project it updates, which --once runs and tests don't.
+		SelfUpdate: get("DEPLOY_SELF_UPDATE", "") == "on" && get("DEPLOY_ONCE", "") != "1",
+		Dir:        dir,
+		StateDir:   filepath.Join(dir, ".deploy"),
 	}
 	c.Remote = get("DEPLOY_REMOTE", "https://github.com/"+c.Repo+".git")
 

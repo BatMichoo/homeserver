@@ -298,6 +298,16 @@ services:
       DEPLOY_INTERVAL: ${DEPLOY_INTERVAL:-30m}
       DEPLOY_BACKUP_KEEP: ${DEPLOY_BACKUP_KEEP:-14}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      # Replaces itself after deploying a change to deploy/ or this file
+      # (a helper container swaps it, and puts the old one back if the new
+      # one doesn't report in).
+      DEPLOY_SELF_UPDATE: "on"
+      # What make autodeploy set, so the helper's docker compose resolves
+      # this service the same way.
+      AUTODEPLOY_DIR: ${AUTODEPLOY_DIR:-/autodeploy-dir-unset}
+      AUTODEPLOY_UID: ${AUTODEPLOY_UID:-1000}
+      AUTODEPLOY_GID: ${AUTODEPLOY_GID:-1000}
+      DOCKER_GID: ${DOCKER_GID:-999}
 
 volumes:
   # The home server's databases (back them up!).
