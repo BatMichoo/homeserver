@@ -186,6 +186,54 @@
         border-top: 0;
         border-bottom: 1px solid var(--bg);
       }
+      #server-status .row.warn > span:last-child { color: var(--warning); }
+      #server-status .row.bad > span:last-child { color: var(--danger); }
+      .updating {
+        color: var(--accent);
+        font-size: 0.9rem;
+        font-weight: 600;
+      }
+      .updating::before {
+        content: "";
+        display: inline-block;
+        width: 0.6rem;
+        height: 0.6rem;
+        margin-right: 0.5rem;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        border-radius: 50%;
+        vertical-align: -0.05em;
+        animation: spin 0.9s linear infinite;
+      }
+      @keyframes spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .updating::before { animation: none; } }
+      .containers-title {
+        color: var(--text-muted);
+        font-size: 0.85rem;
+      }
+      .containers ul {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin: 0.4rem 0 0;
+        padding: 0;
+        list-style: none;
+      }
+      .containers li {
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        background: var(--bg);
+        color: var(--text);
+        font-size: 0.8rem;
+        font-weight: 600;
+      }
+      .containers li.done { color: var(--text-muted); }
+      .containers li.done .dot { opacity: 0.5; }
+      .tile-stats {
+        color: var(--text);
+        font-size: 0.85rem;
+        font-weight: 600;
+      }
       .held {
         margin-left: 1.1rem;
         color: var(--danger);
@@ -346,6 +394,7 @@
               <span class="tile-icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-film" /></svg></span>
               <span class="tile-name">Media</span>
               <span class="tile-desc" data-t="desc_media">Films and series, and downloads</span>
+              <span class="tile-stats" id="media-stats" hidden></span>
             </a>
 
             <a class="tile app-card" data-app="expenser" data-name="Expenser" href="/go/expenser">
@@ -367,6 +416,7 @@
               <span class="tile-icon"><svg width="24" height="24" aria-hidden="true"><use href="#i-server" /></svg></span>
               <h2 class="tile-name" id="server-title" data-t="server">Server</h2>
               <p class="note" id="server-summary">No deploys yet.</p>
+              <p class="updating" id="server-updating" hidden></p>
               <div class="rows" id="server-rows" hidden>
                 <div class="row" id="row-deploy-line"><span data-t="last_updated">Last updated at</span><span id="row-deploy"></span></div>
                 <div class="row" id="row-running-line"><span data-t="version">Version</span><span id="row-running"></span></div>
@@ -375,6 +425,17 @@
                 <div class="row" id="row-apps-line" hidden><span data-t="apps">Apps</span><span id="row-apps"></span></div>
                 <div class="row" id="row-cert-line" hidden><span data-t="certificate">Certificate</span><span id="row-cert"></span></div>
               </div>
+              <div class="rows" id="server-live" hidden>
+                <div class="row" id="row-mem-line" hidden><span data-t="memory">Memory</span><span id="row-mem"></span></div>
+                <div class="row" id="row-cpu-line" hidden><span data-t="cpu_load">CPU load</span><span id="row-cpu"></span></div>
+                <div class="row" id="row-disk-system-line" hidden><span data-t="disk_system">System drive</span><span id="row-disk-system"></span></div>
+                <div class="row" id="row-disk-media-line" hidden><span data-t="disk_media">Media drive</span><span id="row-disk-media"></span></div>
+              </div>
+              <div class="containers" id="server-containers" hidden>
+                <span class="containers-title" data-t="containers">Containers</span>
+                <ul id="server-container-list"></ul>
+              </div>
+              <p class="note" id="server-live-stale" hidden></p>
               <ul class="held" id="server-held" hidden></ul>
               <p class="note" id="server-stale" hidden></p>
               <a class="link" href="#device" data-t="set_up_device">Set up a device</a>
@@ -441,6 +502,18 @@
           stale: "The deployer hasn't reported since {0}; is it running?",
           cert_until: "until {0}", cert_expired: "Certificate expired", cert_expires: "Certificate expires {0}",
           cert_ok: "Certificate OK", needs_look: "Needs a look", healthy: "Healthy",
+          updating: "Updating", updating_to: "Updating to “{0}” ({1}): {2}, started {3}",
+          "step.backup": "backing up", "step.build": "building", "step.build_service": "building {0}",
+          "step.start": "restarting services", "step.start_service": "starting {0}", "step.rollback": "rolling back",
+          waiting_ci: "New version waiting for CI",
+          memory: "Memory", cpu_load: "CPU load", disk_system: "System drive", disk_media: "Media drive",
+          containers: "Containers",
+          mem_used: "{0} of {1} used", cpu: "{0}% ({1} cores)", disk_free: "{0} free of {1}",
+          restarts: "restarted {0}×", live_stale: "Server numbers are from {0}.",
+          media_downloading: "{0} downloading · {1}/s", media_library: "{0} films · {1} series",
+          "c.running": "running", "c.healthy": "healthy", "c.unhealthy": "unhealthy", "c.starting": "starting",
+          "c.restarting": "restarting", "c.exited": "stopped", "c.done": "done", "c.paused": "paused", "c.dead": "dead",
+          "c.created": "not started",
         },
         bg: {
           settings: "Настройки", theme: "Тема", light: "Светла", dark: "Тъмна", language: "Език",
@@ -468,6 +541,18 @@
           stale: "Обновяващата услуга не се е обаждала от {0}; работи ли?",
           cert_until: "до {0}", cert_expired: "Сертификатът е изтекъл", cert_expires: "Сертификатът изтича на {0}",
           cert_ok: "Сертификатът е наред", needs_look: "Трябва да се погледне", healthy: "Всичко е наред",
+          updating: "Обновява се", updating_to: "Обновява се до „{0}“ ({1}): {2}, започна {3}",
+          "step.backup": "резервно копие", "step.build": "изграждане", "step.build_service": "изграждане на {0}",
+          "step.start": "рестартиране на услугите", "step.start_service": "стартиране на {0}", "step.rollback": "връщане назад",
+          waiting_ci: "Нова версия чака CI",
+          memory: "Памет", cpu_load: "Натоварване", disk_system: "Системен диск", disk_media: "Диск за медия",
+          containers: "Контейнери",
+          mem_used: "{0} от {1} заети", cpu: "{0}% ({1} ядра)", disk_free: "{0} свободни от {1}",
+          restarts: "рестартиран {0}×", live_stale: "Данните за сървъра са от {0}.",
+          media_downloading: "{0} се изтеглят · {1}/s", media_library: "{0} филма · {1} сериала",
+          "c.running": "работи", "c.healthy": "здрав", "c.unhealthy": "нездрав", "c.starting": "стартира",
+          "c.restarting": "рестартира", "c.exited": "спрян", "c.done": "приключил", "c.paused": "на пауза", "c.dead": "мъртъв",
+          "c.created": "не е стартиран",
         },
       };
       let lang = (document.cookie.match(/(?:^|; )homeserver_lang=(en|bg)/) || [])[1] || "en";
@@ -505,6 +590,8 @@
         updateClock();
         updateApps();
         updateServer();
+        updateLive();
+        updateMedia();
       }
       document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => chooseLanguage(b.dataset.lang)));
       applyLanguage();
@@ -657,7 +744,21 @@
             ", " + ago(last.time) + ": " + last.message;
           summary.hidden = false;
         }
-        if (good && deployed) {
+        // An update running now, or a newer commit waiting for CI.
+        const updating = document.getElementById("server-updating");
+        const run = status.deploying;
+        if (run) {
+          const step = run.service && TEXTS.en["step." + run.step + "_service"]
+            ? t("step." + run.step + "_service", run.service)
+            : t("step." + run.step);
+          updating.textContent = t("updating_to", run.subject || run.commit.slice(0, 7), run.commit.slice(0, 7), step, ago(run.since));
+        }
+        updating.hidden = !run;
+        if (run) {
+          mark(chipDeploy, "", t("updating") + "…");
+        } else if (status.waiting && good) {
+          mark(chipDeploy, "", t("waiting_ci"));
+        } else if (good && deployed) {
           mark(chipDeploy, "ok", t("deployed_ago", ago(d.at)));
         } else if (!good) {
           mark(chipDeploy, "warn", result(status.last_result));
@@ -699,16 +800,129 @@
         updateServerBadge();
       }
 
+      // bytes reads like "5.2 GB", in the chosen language's number format.
+      function bytes(n) {
+        const units = ["B", "KB", "MB", "GB", "TB"];
+        let i = 0;
+        while (n >= 1000 && i < units.length - 1) {
+          n /= 1000;
+          i++;
+        }
+        return n.toLocaleString(locale(), { maximumFractionDigits: n < 10 && i > 0 ? 1 : 0 }) + " " + units[i];
+      }
+      function row(id, text, level) {
+        const line = document.getElementById(id + "-line");
+        document.getElementById(id).textContent = text;
+        line.classList.toggle("warn", level === "warn");
+        line.classList.toggle("bad", level === "bad");
+        line.hidden = false;
+      }
+
+      // --- Live server data: the deployer's live.json, every minute.
+      let liveProblem = false; // a container down, memory or a drive nearly full
+      async function updateLive() {
+        const box = document.getElementById("server-live");
+        const cbox = document.getElementById("server-containers");
+        const stale = document.getElementById("server-live-stale");
+        let l;
+        try {
+          const response = await fetch("/deploy/live.json", { cache: "no-store" });
+          if (!response.ok) throw new Error(response.status);
+          l = await response.json();
+          if (l.version !== 1) throw new Error("unknown live version");
+        } catch {
+          box.hidden = cbox.hidden = stale.hidden = true;
+          liveProblem = false;
+          updateServerBadge();
+          return;
+        }
+        let problem = false;
+        box.querySelectorAll(".row").forEach((r) => (r.hidden = true));
+        if (l.memory && l.memory.total) {
+          const used = l.memory.total - l.memory.available;
+          const level = used / l.memory.total > 0.9 ? "warn" : "";
+          problem ||= level !== "";
+          row("row-mem", t("mem_used", bytes(used), bytes(l.memory.total)), level);
+        }
+        if (l.load && l.load.length && l.cpus) {
+          const pct = Math.round((l.load[0] / l.cpus) * 100);
+          const level = pct > 100 ? "warn" : "";
+          problem ||= level !== "";
+          row("row-cpu", t("cpu", pct, l.cpus), level);
+        }
+        for (const d of l.disks || []) {
+          const id = "row-disk-" + d.name;
+          if (!document.getElementById(id)) continue;
+          const level = d.free / d.total < 0.05 ? "bad" : d.free / d.total < 0.1 ? "warn" : "";
+          problem ||= level !== "";
+          row(id, t("disk_free", bytes(d.free), bytes(d.total)), level);
+        }
+        box.hidden = !box.querySelector(".row:not([hidden])");
+
+        const list = document.getElementById("server-container-list");
+        list.replaceChildren();
+        for (const c of l.containers || []) {
+          const item = document.createElement("li");
+          let level, word;
+          if (c.state === "running") {
+            word = c.health || "running";
+            level = c.health === "unhealthy" ? "bad" : c.health === "starting" ? "warn" : "ok";
+          } else if (c.state === "exited" && c.exit_code === 0) {
+            word = "done"; // a one-off job that finished
+            level = "";
+            item.classList.add("done");
+          } else {
+            word = c.state;
+            level = c.state === "restarting" ? "warn" : "bad";
+          }
+          if (level === "bad" || level === "warn") problem = true;
+          let text = c.service + " · " + t("c." + word);
+          if (c.restarts > 0) text += " · " + t("restarts", c.restarts);
+          mark(item, level, text);
+          list.append(item);
+        }
+        cbox.hidden = list.children.length === 0;
+
+        const old = Date.now() - new Date(l.updated_at).getTime() > 5 * 60000;
+        stale.textContent = old ? t("live_stale", ago(l.updated_at)) : "";
+        stale.hidden = !old;
+        liveProblem = problem;
+        updateServerBadge();
+      }
+
+      // --- The media app's numbers, on its card.
+      async function updateMedia() {
+        const el = document.getElementById("media-stats");
+        let m;
+        try {
+          const response = await fetch("/stats/media", { cache: "no-store", signal: AbortSignal.timeout(5000) });
+          if (!response.ok) throw new Error(response.status);
+          m = await response.json();
+        } catch {
+          el.hidden = true;
+          return;
+        }
+        const parts = [];
+        if (m.downloading > 0) parts.push(t("media_downloading", m.downloading, bytes(m.rate)));
+        if (m.movies != null && m.series != null) parts.push(t("media_library", m.movies, m.series));
+        el.textContent = parts.join(" · ");
+        el.hidden = parts.length === 0;
+      }
+
       function updateServerBadge() {
         const badge = document.getElementById("server-badge");
-        const problem = serverProblem || (appsDown !== null && appsDown.length > 0);
+        const problem = serverProblem || liveProblem || (appsDown !== null && appsDown.length > 0);
         mark(badge, problem ? "warn" : "ok", t(problem ? "needs_look" : "healthy"));
       }
 
       updateApps();
       updateServer();
+      updateLive();
+      updateMedia();
       setInterval(updateApps, 60000);
       setInterval(updateServer, 60000);
+      setInterval(updateLive, 60000);
+      setInterval(updateMedia, 60000);
     </script>
   </body>
 </html>
