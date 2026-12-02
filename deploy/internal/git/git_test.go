@@ -145,6 +145,45 @@ func TestGitSubmoduleBumpIsChangedPath(t *testing.T) {
 	assert.Equal(t, []string{"apps/app"}, files)
 }
 
+// A commit that pins a submodule commit that was never pushed doesn't
+// block fetching: a later commit pinning a pushed one deploys.
+func TestFetchSkipsUnpushedSubmoduleCommit(t *testing.T) {
+	dev, _, remote, g := setup(t)
+	g.R = fileProtocol{run.Exec{}}
+	app := filepath.Join(filepath.Dir(dev), "app")
+	sh(t, filepath.Dir(dev), "init", "-q", "-b", "main", app)
+	write(t, filepath.Join(app, "main.go"), "v1\n")
+	sh(t, app, "add", "-A")
+	sh(t, app, "commit", "-qm", "v1")
+	sh(t, dev, "-c", "protocol.file.allow=always", "submodule", "add", "-q", app, "apps/app")
+	sh(t, dev, "commit", "-qm", "add app")
+	sh(t, dev, "push", "-q", "origin", "main")
+	added, err := g.Fetch(ctx, remote, "main")
+	require.NoError(t, err)
+	require.NoError(t, g.FastForward(ctx, added))
+	require.NoError(t, g.SubmoduleUpdate(ctx))
+
+	// Bump to a commit that exists only in dev's submodule checkout.
+	sub := filepath.Join(dev, "apps/app")
+	write(t, filepath.Join(sub, "main.go"), "unpushed\n")
+	sh(t, sub, "commit", "-qam", "unpushed")
+	sh(t, dev, "commit", "-qam", "bump to unpushed")
+	sh(t, dev, "push", "-q", "origin", "main")
+	// Revert the bump.
+	sh(t, dev, "revert", "--no-edit", "HEAD")
+	sh(t, dev, "push", "-q", "origin", "main")
+	reverted := sh(t, dev, "rev-parse", "HEAD")
+
+	got, err := g.Fetch(ctx, remote, "main")
+	require.NoError(t, err)
+	assert.Equal(t, reverted, got)
+	require.NoError(t, g.FastForward(ctx, got))
+	require.NoError(t, g.SubmoduleUpdate(ctx))
+	dirty, err := g.Dirty(ctx)
+	require.NoError(t, err)
+	assert.False(t, dirty)
+}
+
 // fileProtocol lets submodules from local paths be fetched in tests (git
 // refuses file:// submodules by default).
 type fileProtocol struct{ run.Exec }

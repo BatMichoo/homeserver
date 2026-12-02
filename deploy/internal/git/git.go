@@ -38,9 +38,12 @@ func (g Git) Dirty(ctx context.Context) (bool, error) {
 	return out != "", err
 }
 
-// Fetch fetches branch from remote and returns the fetched commit.
+// Fetch fetches branch from remote and returns the fetched commit. It
+// doesn't fetch submodule commits: a commit on the way to branch may pin
+// one that was never pushed, and that would block every later fetch.
+// SubmoduleUpdate fetches the commits the deployed checkout pins.
 func (g Git) Fetch(ctx context.Context, remote, branch string) (string, error) {
-	if _, err := g.git(ctx, "fetch", "--quiet", remote, branch); err != nil {
+	if _, err := g.git(ctx, "fetch", "--quiet", "--no-recurse-submodules", remote, branch); err != nil {
 		return "", err
 	}
 	return g.git(ctx, "rev-parse", "FETCH_HEAD")
