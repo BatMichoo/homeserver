@@ -2,7 +2,7 @@
 # compile an APK with its own home CA and LAN domain baked in, so the app's
 # WebView trusts the server's HTTPS. Everything is pinned and checksummed so a
 # rebuild is reproducible and a tampered download fails the build.
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 ARG GRADLE_VERSION=8.11.1
 ARG GRADLE_SHA256=f397b287023acdba1e9f6fc5ea72d22dd63669d59ed4a289a29b1a76eee151c6

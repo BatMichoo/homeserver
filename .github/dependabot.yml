@@ -1,0 +1,28 @@
+# Keeps the pinned base images (FROM lines, pinned by digest) and the images
+# compose pulls up to date: Dependabot opens a pull request when a new version
+# or a rebuilt image with security fixes is published. The apps' own
+# Dockerfiles are updated in their repositories (media, expenser).
+version: 2
+updates:
+  - package-ecosystem: docker
+    directories: ["/auth", "/certs", "/deploy", "/android"]
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  - package-ecosystem: docker-compose
+    directory: "/"
+    schedule:
+      interval: weekly
+
+  # Go libraries; security fixes in them (golang.org/x/...) don't come with a
+  # new base image.
+  - package-ecosystem: gomod
+    directories: ["/auth", "/deploy"]
+    schedule:
+      interval: weekly
+    groups:
+      go-modules:
+        patterns: ["*"]

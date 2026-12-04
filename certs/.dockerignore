@@ -1,0 +1,3 @@
+# The image needs only the issuing script.
+*
+!issue-certs.sh

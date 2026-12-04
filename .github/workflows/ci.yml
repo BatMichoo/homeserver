@@ -94,3 +94,17 @@ jobs:
 
       - name: docker compose build
         run: docker compose --env-file .env.template --profile autodeploy build
+
+      # Lists known security problems with a fix available in the images we
+      # build. It only reports: the deployer waits for every check here, and
+      # a problem found in a base image overnight shouldn't hold back an
+      # unrelated deploy. Dependabot opens the pull requests that fix them.
+      - name: Scan images
+        run: |
+          for image in $(docker compose --env-file .env.template --profile autodeploy config --images | grep '^homeserver-'); do
+            echo "::group::$image"
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+              aquasec/trivy:0.77.0 image --quiet --ignore-unfixed \
+              --severity HIGH,CRITICAL --exit-code 0 "$image"
+            echo "::endgroup::"
+          done
