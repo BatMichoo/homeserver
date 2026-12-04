@@ -99,7 +99,7 @@ services:
   # Postgres for the home server's services. Each gets its own database and
   # role, made by db-setup.
   db:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     labels:
       # The deployer dumps its databases before every deploy.
       homeserver.backup: postgres
@@ -117,7 +117,7 @@ services:
   # Creates each app's database and role (db/apps) and sets their passwords
   # from .env, then exits. Runs on every `up`; safe to repeat.
   db-setup:
-    image: postgres:16-alpine
+    image: postgres:19-alpine
     entrypoint: ["/db/setup.sh"]
     environment:
       PGHOST: db
