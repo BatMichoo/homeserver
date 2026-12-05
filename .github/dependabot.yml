@@ -16,6 +16,11 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    ignore:
+      # A new major Postgres can't start on the old one's data folder: it
+      # needs a dump and restore, done by hand, not a version bump.
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]
 
   # Go libraries; security fixes in them (golang.org/x/...) don't come with a
   # new base image.
