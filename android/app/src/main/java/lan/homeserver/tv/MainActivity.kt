@@ -2,8 +2,10 @@ package lan.homeserver.tv
 
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Bundle
@@ -16,7 +18,9 @@ import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.MimeTypeMap
 import android.webkit.SslErrorHandler
+import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
@@ -201,6 +205,59 @@ class MainActivity : Activity() {
             setFullscreenBars(false)
             updateKeepScreenOn()
         }
+
+        // A file input (receipts, torrents, subtitles) does nothing in a
+        // WebView unless the app opens a picker for it. The callback must
+        // always be answered, null when nothing was picked, or the input
+        // never opens again.
+        override fun onShowFileChooser(
+            view: WebView,
+            callback: ValueCallback<Array<Uri>>,
+            params: FileChooserParams,
+        ): Boolean {
+            if (!hostAllowed(hostOf(view.url))) return false
+            fileCallback?.onReceiveValue(null)
+            fileCallback = callback
+            val types = FileTypes.mimeTypes(params.acceptTypes.toList()) {
+                MimeTypeMap.getSingleton().getMimeTypeFromExtension(it)
+            }
+            val intent = Intent(Intent.ACTION_GET_CONTENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = types.singleOrNull() ?: "*/*"
+                if (types.size > 1) putExtra(Intent.EXTRA_MIME_TYPES, types.toTypedArray())
+                if (params.mode == FileChooserParams.MODE_OPEN_MULTIPLE) putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+            }
+            try {
+                startActivityForResult(intent, PICK_FILES)
+            } catch (e: ActivityNotFoundException) {
+                // No file picker on this device (some TVs).
+                Log.w("HomeServer", "no file picker: $e")
+                fileCallback = null
+                callback.onReceiveValue(null)
+            }
+            return true
+        }
+    }
+
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode != PICK_FILES) {
+            super.onActivityResult(requestCode, resultCode, data)
+            return
+        }
+        val callback = fileCallback ?: return
+        fileCallback = null
+        callback.onReceiveValue(if (resultCode == RESULT_OK) pickedUris(data) else null)
+    }
+
+    // Several files come in clipData, one in data.
+    private fun pickedUris(data: Intent?): Array<Uri>? {
+        if (data == null) return null
+        val clip = data.clipData
+        val uris = if (clip != null) List(clip.itemCount) { clip.getItemAt(it).uri } else listOfNotNull(data.data)
+        return uris.filterNotNull().toTypedArray().takeIf { it.isNotEmpty() }
     }
 
     // Called by the page's play/pause/ended listeners, on a WebView thread.
@@ -318,6 +375,9 @@ class MainActivity : Activity() {
     private companion object {
         // How often a running app asks the server for a newer version.
         const val UPDATE_CHECK_EVERY_MS = 6 * 60 * 60 * 1000L
+
+        // startActivityForResult code of the file picker.
+        const val PICK_FILES = 1
 
         val MEDIA_KEYS = setOf(
             KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_MEDIA_PLAY, KeyEvent.KEYCODE_MEDIA_PAUSE,
