@@ -216,7 +216,7 @@ submodule) is the only way in: browse films and series, play them in the
 browser with your place saved across devices, and add a magnet link or a
 `.torrent` file (saying whether it's a movie or a series, its title and
 year). Finished downloads are filed into the library with hard links, so
-nothing is stored twice and the torrent keeps seeding, for 72 hours after
+nothing is stored twice and the torrent keeps seeding, for 96 hours after
 it finishes. The downloads page shows progress and lets you fix a wrong
 title (filed again, not downloaded again) or remove a download, with or
 without its files.
