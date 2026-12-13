@@ -262,6 +262,13 @@ class MainActivity : Activity() {
 
     // Called by the page's play/pause/ended listeners, on a WebView thread.
     private inner class HomeServerApp {
+        // The screen's modes and HDR types (DisplayInfo), for the player's
+        // choice of stream. Read-only facts about the screen, so it answers
+        // any page; the WebView only loads the LAN domain anyway.
+        @JavascriptInterface
+        fun display(): String = displayJson()
+
+
         @JavascriptInterface
         fun setPlaying(playing: Boolean) {
             runOnUiThread {
@@ -270,6 +277,21 @@ class MainActivity : Activity() {
                 this@MainActivity.setPlaying(playing)
             }
         }
+    }
+
+    private fun displayJson(): String {
+        val d = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) display else null
+        @Suppress("DEPRECATION")
+        val screen = d ?: windowManager.defaultDisplay ?: return DisplayInfo.json(0 to 0, emptyList(), IntArray(0))
+        val mode = screen.mode
+        val modes = screen.supportedModes.map { it.physicalWidth to it.physicalHeight }
+        val hdr = mutableListOf<Int>()
+        @Suppress("DEPRECATION") // per mode from Android 14; the screen's still answers
+        screen.hdrCapabilities?.supportedHdrTypes?.let { hdr += it.toList() }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            screen.supportedModes.forEach { hdr += it.supportedHdrTypes.toList() }
+        }
+        return DisplayInfo.json(mode.physicalWidth to mode.physicalHeight, modes, hdr.toIntArray())
     }
 
     private fun setPlaying(on: Boolean) {
