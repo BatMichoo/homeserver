@@ -118,6 +118,8 @@ func (r *fakeRunner) Run(ctx context.Context, dir string, stdin io.Reader, name 
 	switch {
 	case strings.Contains(cmd, " config "):
 		return []byte(r.config), nil
+	case strings.Contains(cmd, " build "):
+		return nil, nil
 	case strings.Contains(cmd, " ps "):
 		svc := args[len(args)-1]
 		if r.running[svc] {
@@ -173,4 +175,20 @@ func TestConfigUsesTheOptInSetOnceRead(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"backup", "web"}, p.Order())
 	assert.Len(t, r.calls, 1, "no ps: the set is already known")
+}
+
+func TestComposeEnablesRunningOptInProfiles(t *testing.T) {
+	r := &fakeRunner{config: profiledProject, running: map[string]bool{"backup": true}}
+	c := &Client{R: r, Dir: "/x"}
+	require.NoError(t, c.RefreshOptIn(context.Background()))
+	assert.Equal(t, []string{"backup"}, c.OptInProfiles)
+	r.calls = nil
+	require.NoError(t, c.Build(context.Background(), "web"))
+	assert.Equal(t, []string{"compose --project-directory /x -f /x/docker-compose.yaml --profile backup build web"}, r.calls)
+
+	r.running["backup"] = false
+	require.NoError(t, c.RefreshOptIn(context.Background()))
+	r.calls = nil
+	require.NoError(t, c.Build(context.Background(), "web"))
+	assert.Equal(t, []string{"compose --project-directory /x -f /x/docker-compose.yaml build web"}, r.calls, "a stopped one isn't enabled")
 }

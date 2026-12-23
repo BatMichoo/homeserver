@@ -110,6 +110,15 @@ type fakeCompose struct {
 	calls         []string
 	onUp          func(svc string) // called as a service is started
 	optIn         map[string]bool  // set by RefreshOptIn; nil: whatever runs at each Config
+	prepared      []string         // services PrepareAll built or pulled
+	upAll         [][]string       // services each UpAllWait started
+}
+
+// active is what a whole-project command covers: the services without
+// profiles, and the opt-in ones RefreshOptIn found running (their
+// profiles are enabled).
+func (c *fakeCompose) active() compose.Project {
+	return c.git.commits[c.git.head].cfg.Active(c.optIn)
 }
 
 func (c *fakeCompose) call(s string) { c.calls = append(c.calls, s) }
@@ -150,7 +159,8 @@ func (c *fakeCompose) Pull(ctx context.Context, svc string) error {
 }
 func (c *fakeCompose) PrepareAll(ctx context.Context) error {
 	c.call("prepare-all")
-	for name := range c.git.commits[c.git.head].cfg.Services {
+	for _, name := range c.active().Order() {
+		c.prepared = append(c.prepared, name)
 		if c.buildFails[name] {
 			return errors.New(name + ": registry unreachable")
 		}
@@ -215,11 +225,15 @@ func (c *fakeCompose) UpAllWait(ctx context.Context) error {
 	}
 	c.call("up-all")
 	var errs []error
-	for name, s := range c.git.commits[c.git.head].cfg.Services {
-		if s.LongRunning() {
+	var started []string
+	p := c.active()
+	for _, name := range p.Order() {
+		if p.Services[name].LongRunning() {
+			started = append(started, name)
 			errs = append(errs, c.start(name))
 		}
 	}
+	c.upAll = append(c.upAll, started)
 	return errors.Join(errs...)
 }
 

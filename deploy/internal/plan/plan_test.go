@@ -211,3 +211,9 @@ func TestPlanDockerfileAndExtraContexts(t *testing.T) {
 	assert.Equal(t, []string{"web"}, names(Make(old, old, []string{"shared/lib.go"})))
 	assert.True(t, Make(old, old, []string{"docker/other"}).Empty())
 }
+
+func TestPlanProjectRootMountIsNotContent(t *testing.T) {
+	old := project(svc("tool", mount("."), mount("tool/conf"), raw(`{"image":"tool"}`)))
+	assert.True(t, Make(old, old, []string{"README.md"}).Empty(), "mounting the checkout isn't serving it")
+	assert.Equal(t, []string{"tool"}, names(Make(old, old, []string{"tool/conf/a"})), "other mounts still count")
+}

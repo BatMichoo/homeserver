@@ -408,7 +408,7 @@ func TestStatusWrittenAfterPoll(t *testing.T) {
 
 // optIn is an opt-in service: profiled, deployed only while it runs.
 func optIn() compose.Service {
-	return svc("backup", built("backup"), profiled("backup"), labelled(compose.LabelDeploy, compose.DeployWhenRunning),
+	return svc("backup", built("backup"), profiled("backup"), labelled(compose.LabelDeploy, compose.DeployWhenRunning), mounted("."),
 		rawDef(`{"build":{"context":"backup"},"profiles":["backup"]}`))
 }
 
@@ -465,4 +465,50 @@ func TestOptInSetIsDecidedOncePerPoll(t *testing.T) {
 	require.NoError(t, w.d.Poll(ctx))
 	assert.NotContains(t, w.compose.calls, "rm backup")
 	assert.Contains(t, w.compose.calls, "up backup")
+}
+
+func TestReadmeOnlyCommitLeavesRunningOptIn(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.push("c2", "docs", stack(with(optIn())), "README.md")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Empty(t, w.compose.calls, "mounting the checkout doesn't make it a mount change")
+}
+
+// sharedChange is the stack with one more network: a shared deploy.
+func sharedChange(mod ...func(map[string]compose.Service)) compose.Project {
+	p := stack(mod...)
+	p.Networks = json.RawMessage(`{"default":{},"extra":{}}`)
+	return p
+}
+
+func TestSharedDeployIncludesRunningOptIn(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.push("c2", "network", sharedChange(with(optIn())), "docker-compose.yaml")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Contains(t, w.compose.prepared, "backup")
+	require.Len(t, w.compose.upAll, 1)
+	assert.Contains(t, w.compose.upAll[0], "backup")
+	assert.Equal(t, "img-backup@c2", w.compose.images["backup"])
+}
+
+func TestSharedDeployLeavesStoppedOptIn(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.compose.stopped["backup"] = true
+	w.push("c2", "network", sharedChange(with(optIn())), "docker-compose.yaml")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.NotContains(t, w.compose.prepared, "backup")
+	require.Len(t, w.compose.upAll, 1)
+	assert.NotContains(t, w.compose.upAll[0], "backup")
+	assert.Equal(t, "img-backup@c1", w.compose.images["backup"])
+}
+
+func TestSharedRollbackIncludesRunningOptIn(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.push("c2", "network", sharedChange(with(optIn())), "docker-compose.yaml")
+	w.compose.unhealthy["c2"] = map[string]bool{"web": true}
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Equal(t, "rolled-back", w.state().LastResult)
+	require.Len(t, w.compose.upAll, 2, "the deploy, then the rollback")
+	assert.Contains(t, w.compose.upAll[1], "backup")
+	assert.Equal(t, "img-backup@c1", w.compose.images["backup"], "back on the previous version")
 }

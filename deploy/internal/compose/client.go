@@ -5,8 +5,10 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/BatMichoo/homeserver/deploy/internal/run"
@@ -25,6 +27,10 @@ type Client struct {
 	// as RefreshOptIn found them running. Nil: the ones running at each
 	// call to Config.
 	OptIn map[string]bool
+	// OptInProfiles is those services' profiles (sorted, once each): every
+	// compose command enables them, so whole-project builds, ups and
+	// rollbacks include a running opt-in service.
+	OptInProfiles []string
 }
 
 func (c Client) files() []string {
@@ -42,6 +48,9 @@ func (c Client) files() []string {
 
 func (c Client) compose(ctx context.Context, stdin io.Reader, args ...string) ([]byte, error) {
 	full := append([]string{"compose", "--project-directory", c.Dir}, c.files()...)
+	for _, p := range c.OptInProfiles {
+		full = append(full, "--profile", p)
+	}
 	return c.R.Run(ctx, c.Dir, stdin, "docker", append(full, args...)...)
 }
 
@@ -74,7 +83,13 @@ func (c *Client) RefreshOptIn(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	c.OptIn = running
+	profiles := map[string]bool{}
+	for name := range running {
+		for _, pr := range p.Services[name].Profiles {
+			profiles[pr] = true
+		}
+	}
+	c.OptIn, c.OptInProfiles = running, slices.Sorted(maps.Keys(profiles))
 	return nil
 }
 

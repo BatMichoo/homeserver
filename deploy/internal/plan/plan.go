@@ -108,12 +108,19 @@ func changeReasons(old, new compose.Service, files []string) []string {
 		}
 	}
 	for _, m := range new.Mounts {
-		if m.Type == "bind" && anyUnder(files, m.Source) {
+		// Mounting the whole checkout gives a service a working directory,
+		// not content to serve: its code changes reach it by its build.
+		if m.Type == "bind" && !projectRoot(m.Source) && anyUnder(files, m.Source) {
 			reasons = append(reasons, ReasonMounts)
 			break
 		}
 	}
 	return reasons
+}
+
+// projectRoot is true for a mount source that is the project itself.
+func projectRoot(source string) bool {
+	return strings.TrimSuffix(strings.TrimPrefix(source, "./"), "/") == "."
 }
 
 // anyUnder is true when a changed path is path itself, inside it, or
