@@ -280,3 +280,23 @@ func TestRestoreHoldsLock(t *testing.T) {
 	err = restore(context.Background(), d, []string{"--part", "photos"}, io.Discard)
 	assert.ErrorContains(t, err, `unknown part "photos"`)
 }
+
+// A backup that died during a copy left a service stopped: the next start
+// of `run` or `now` starts it and clears the file.
+func TestStartStoppedAtStartup(t *testing.T) {
+	d := testDeps(t, time.Date(2026, 12, 23, 12, 0, 0, 0, time.UTC))
+	var calls []string
+	d.Compose = fakeCompose{calls: &calls}
+	path := filepath.Join(d.ProjectDir, ".deploy", "backup-stopped")
+	require.NoError(t, os.MkdirAll(filepath.Dir(path), 0o755))
+	require.NoError(t, os.WriteFile(path, []byte("jellyfin\n"), 0o600))
+
+	startStopped(context.Background(), d)
+	assert.Equal(t, []string{"Start(jellyfin)"}, calls)
+	assert.NoFileExists(t, path)
+
+	// Nothing left: nothing started.
+	calls = nil
+	startStopped(context.Background(), d)
+	assert.Empty(t, calls)
+}

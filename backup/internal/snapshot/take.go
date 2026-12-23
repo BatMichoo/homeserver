@@ -46,8 +46,10 @@ const (
 // Take writes a new backup into dir and prunes it to the newest keep. It
 // writes into <name>.partial and renames the folder only after the manifest
 // is on disk, so a complete folder is always whole. A failed run leaves its
-// .partial folder for inspection; the next run removes it.
-func Take(ctx context.Context, c Compose, dir, commit string, keep int, now func() time.Time) (Result, error) {
+// .partial folder for inspection; the next run removes it. A service
+// stopped for a copy is listed in the stopped file (see StartStopped) while
+// it is down.
+func Take(ctx context.Context, c Compose, dir, commit string, keep int, now func() time.Time, stopped string) (Result, error) {
 	start := now().UTC()
 	name := start.Format("20060102-150405")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
@@ -74,7 +76,7 @@ func Take(ctx context.Context, c Compose, dir, commit string, keep int, now func
 		return Result{}, err
 	}
 	for _, s := range proj.Snapshots {
-		if err := copyVolume(ctx, c, s, w); err != nil {
+		if err := copyVolume(ctx, c, s, w, stopped); err != nil {
 			return Result{}, err
 		}
 	}
@@ -150,14 +152,18 @@ func dumpDatabases(ctx context.Context, c Compose, p compose.Project, w *writer)
 }
 
 // copyVolume archives one snapshot. A service marked Stop is stopped for
-// the copy if it was running, and started again however the copy ends.
-func copyVolume(ctx context.Context, c Compose, s compose.Snapshot, w *writer) (err error) {
+// the copy if it was running, and started again however the copy ends. It
+// is in the stopped file from just before the stop until it has started.
+func copyVolume(ctx context.Context, c Compose, s compose.Snapshot, w *writer, stopped string) (err error) {
 	if s.Stop {
 		running, rerr := c.IsRunning(ctx, s.Service)
 		if rerr != nil {
 			return rerr
 		}
 		if running {
+			if merr := markStopped(stopped, s.Service); merr != nil {
+				return merr
+			}
 			// Start even when Stop fails half way.
 			defer func() {
 				// A cancelled run must still bring the service back.
@@ -165,6 +171,10 @@ func copyVolume(ctx context.Context, c Compose, s compose.Snapshot, w *writer) (
 				defer cancel()
 				if serr := c.Start(sctx, s.Service); serr != nil {
 					err = errors.Join(err, fmt.Errorf("start %s: %w", s.Service, serr))
+					return // still listed, so the next start of the service tries again
+				}
+				if uerr := unmarkStopped(stopped, s.Service); uerr != nil {
+					err = errors.Join(err, uerr)
 				}
 			}()
 			if err := c.Stop(ctx, s.Service); err != nil {

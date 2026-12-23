@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"io/fs"
 	"log"
 	"os"
 	"os/signal"
@@ -33,8 +34,11 @@ const (
 	backupDir = "/backups"
 	publicDir = "/public"
 	readyFile = "/tmp/ready" // the healthcheck's
-	lockWait  = 30 * time.Minute
-	retryWait = time.Hour // after a failed night
+	// stoppedName is the file in the checkout's .deploy listing services a
+	// backup stopped and hasn't started again (see snapshot.StartStopped).
+	stoppedName = "backup-stopped"
+	lockWait    = 30 * time.Minute
+	retryWait   = time.Hour // after a failed night
 )
 
 func main() {
@@ -125,6 +129,7 @@ func runNow() int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	startStopped(ctx, d)
 	if err := runOnce(ctx, d); err != nil {
 		return 1
 	}
@@ -248,6 +253,7 @@ func runLoop() int {
 	if err := os.WriteFile(readyFile, nil, 0o644); err != nil {
 		logger.Printf("ready: %v", err)
 	}
+	startStopped(ctx, d)
 	logger.Printf("backing up %s every night at %02d:%02d, keeping %d", d.ProjectDir, s.hour, s.min, d.Keep)
 	for {
 		logger.Printf("next backup at %s", next.Format("2006-01-02 15:04 MST"))
@@ -310,7 +316,33 @@ func take(ctx context.Context, d deps) (snapshot.Result, error) {
 		return snapshot.Result{}, err
 	}
 	defer unlock()
-	return snapshot.Take(ctx, d.Compose, d.BackupDir, commit(ctx, d), d.Keep, d.Now)
+	return snapshot.Take(ctx, d.Compose, d.BackupDir, commit(ctx, d), d.Keep, d.Now, stoppedFile(d))
+}
+
+func stoppedFile(d deps) string { return filepath.Join(d.ProjectDir, ".deploy", stoppedName) }
+
+// startStopped starts the services an earlier backup stopped for a copy
+// and never started again (the container or the server died during it).
+// It takes the lock only when there is something to start, so a deploy or
+// restore under way isn't undone. Errors are logged: the backup goes on.
+func startStopped(ctx context.Context, d deps) {
+	path := stoppedFile(d)
+	if _, err := os.Stat(path); errors.Is(err, fs.ErrNotExist) {
+		return
+	}
+	unlock, err := lock.Lock(ctx, filepath.Join(d.ProjectDir, ".deploy"), d.LockWait)
+	if err != nil {
+		d.Log.Printf("starting services an earlier backup stopped: %v", err)
+		return
+	}
+	defer unlock()
+	started, err := snapshot.StartStopped(ctx, d.Compose, path)
+	if len(started) > 0 {
+		d.Log.Printf("started %s, stopped by an earlier backup that didn't finish", strings.Join(started, ", "))
+	}
+	if err != nil {
+		d.Log.Printf("starting services an earlier backup stopped: %v", err)
+	}
 }
 
 // commit is the checkout's HEAD, or "" when git can't tell.

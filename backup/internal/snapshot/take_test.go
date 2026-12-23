@@ -28,6 +28,10 @@ type fake struct {
 	tarErr   map[string]error
 	tarOut   map[string][]byte // what TarOut returns instead of an archive
 	dumpTail string
+	// stopped, when set, is the stopped-services file; Stop records what it
+	// holds at that moment in atStop.
+	stopped string
+	atStop  []string
 }
 
 func newFake() *fake {
@@ -59,6 +63,10 @@ func (f *fake) Exec(_ context.Context, svc string, _ io.Reader, cmd ...string) (
 func (f *fake) IsRunning(_ context.Context, svc string) (bool, error) { return f.running[svc], nil }
 func (f *fake) Stop(_ context.Context, svc string) error {
 	f.calls = append(f.calls, "Stop("+svc+")")
+	if f.stopped != "" {
+		b, _ := os.ReadFile(f.stopped)
+		f.atStop = append(f.atStop, string(b))
+	}
 	return nil
 }
 func (f *fake) Start(ctx context.Context, svc string) error {
@@ -96,13 +104,16 @@ func testArchive(name string) []byte {
 	return buf.Bytes()
 }
 
+// stoppedFile is a path for Take's stopped-services file.
+func stoppedFile(t *testing.T) string { return filepath.Join(t.TempDir(), "backup-stopped") }
+
 func clock(t time.Time) func() time.Time { return func() time.Time { return t } }
 
 var t0 = time.Date(2026, 12, 23, 1, 0, 0, 0, time.UTC)
 
 func TestTakeWritesCompleteFolder(t *testing.T) {
 	dir := t.TempDir()
-	res, err := Take(context.Background(), newFake(), dir, "abc1234", 14, clock(t0))
+	res, err := Take(context.Background(), newFake(), dir, "abc1234", 14, clock(t0), stoppedFile(t))
 	require.NoError(t, err)
 
 	folder := filepath.Join(dir, "20261223-010000")
@@ -160,15 +171,27 @@ func TestTakeWritesCompleteFolder(t *testing.T) {
 
 func TestTakeStopsAndRestarts(t *testing.T) {
 	f := newFake()
-	_, err := Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0))
+	_, err := Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0), stoppedFile(t))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"TarOut(certs)", "Stop(jellyfin)", "TarOut(jellyfin)", "Start(jellyfin)"}, f.calls)
 
 	f = newFake()
 	f.running["jellyfin"] = false
-	_, err = Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0))
+	_, err = Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0), stoppedFile(t))
 	require.NoError(t, err)
 	assert.Equal(t, []string{"TarOut(certs)", "TarOut(jellyfin)"}, f.calls)
+}
+
+// A service stopped for a copy is in the stopped file while it is down, so
+// a crash during the copy can't leave it stopped for good. A normal backup
+// leaves no file.
+func TestTakeRecordsStoppedService(t *testing.T) {
+	f := newFake()
+	f.stopped = stoppedFile(t)
+	_, err := Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0), f.stopped)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"jellyfin\n"}, f.atStop)
+	assert.NoFileExists(t, f.stopped)
 }
 
 func TestTakeFailureKeepsOldAndRestartsServices(t *testing.T) {
@@ -178,9 +201,11 @@ func TestTakeFailureKeepsOldAndRestartsServices(t *testing.T) {
 
 	f := newFake()
 	f.tarErr["jellyfin"] = errors.New("disk full")
-	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0))
+	stopped := stoppedFile(t)
+	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0), stopped)
 	require.ErrorContains(t, err, "disk full")
 	assert.Contains(t, f.calls, "Start(jellyfin)")
+	assert.NoFileExists(t, stopped, "started again, so no longer recorded")
 
 	assert.DirExists(t, old)
 	assert.DirExists(t, filepath.Join(dir, "20261223-010000.partial"))
@@ -195,7 +220,7 @@ func TestTakeRejectsNonArchive(t *testing.T) {
 	dir := t.TempDir()
 	f := newFake()
 	f.tarOut["jellyfin"] = []byte("Building jellyfin\n#1 [internal] load build definition\n")
-	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0))
+	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0), stoppedFile(t))
 	require.ErrorContains(t, err, "volume jellyfin: not a tar.gz archive (is the jellyfin image missing? run make up first)")
 	assert.Contains(t, f.calls, "Start(jellyfin)")
 	names, err := List(dir)
@@ -206,7 +231,7 @@ func TestTakeRejectsNonArchive(t *testing.T) {
 func TestTakeIncompleteDump(t *testing.T) {
 	f := newFake()
 	f.dumpTail = "-- cut off\n"
-	_, err := Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0))
+	_, err := Take(context.Background(), f, t.TempDir(), "c", 14, clock(t0), stoppedFile(t))
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "db/app")
 	assert.Contains(t, err.Error(), "incomplete")
@@ -216,7 +241,7 @@ func TestTakeRemovesOldPartial(t *testing.T) {
 	dir := t.TempDir()
 	stale := filepath.Join(dir, "x.partial")
 	require.NoError(t, os.MkdirAll(filepath.Join(stale, "sub"), 0o700))
-	_, err := Take(context.Background(), newFake(), dir, "c", 14, clock(t0))
+	_, err := Take(context.Background(), newFake(), dir, "c", 14, clock(t0), stoppedFile(t))
 	require.NoError(t, err)
 	assert.NoDirExists(t, stale)
 }
@@ -229,7 +254,7 @@ func TestTakePrunes(t *testing.T) {
 	deployer := filepath.Join(dir, "db-auth-20261201-010000-abc1234.sql.gz")
 	require.NoError(t, os.WriteFile(deployer, []byte("x"), 0o600))
 
-	res, err := Take(context.Background(), newFake(), dir, "c", 14, clock(t0))
+	res, err := Take(context.Background(), newFake(), dir, "c", 14, clock(t0), stoppedFile(t))
 	require.NoError(t, err)
 	assert.Equal(t, 14, res.Kept)
 	names, err := List(dir)
@@ -245,7 +270,7 @@ func TestTakePostgresNotRunning(t *testing.T) {
 	dir := t.TempDir()
 	f := newFake()
 	f.running["db"] = false
-	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0))
+	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0), stoppedFile(t))
 	require.ErrorContains(t, err, "postgres service db is not running")
 	names, err := List(dir)
 	require.NoError(t, err)
@@ -258,7 +283,40 @@ func TestTakeRestartsAfterCancel(t *testing.T) {
 	f := newFake()
 	f.proj.Postgres = nil
 	f.proj.Snapshots = f.proj.Snapshots[1:] // jellyfin only
-	_, err := Take(ctx, f, t.TempDir(), "c", 14, clock(t0))
+	_, err := Take(ctx, f, t.TempDir(), "c", 14, clock(t0), stoppedFile(t))
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Contains(t, f.calls, "Start(jellyfin)")
+}
+
+// Services a crashed backup left stopped are started again and dropped
+// from the file.
+func TestStartStopped(t *testing.T) {
+	path := stoppedFile(t)
+	require.NoError(t, os.WriteFile(path, []byte("jellyfin\ntransmission\n"), 0o600))
+	f := newFake()
+	started, err := StartStopped(context.Background(), f, path)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"jellyfin", "transmission"}, started)
+	assert.Equal(t, []string{"Start(jellyfin)", "Start(transmission)"}, f.calls)
+	assert.NoFileExists(t, path)
+
+	// No file: nothing to do.
+	f = newFake()
+	started, err = StartStopped(context.Background(), f, path)
+	require.NoError(t, err)
+	assert.Empty(t, started)
+	assert.Empty(t, f.calls)
+}
+
+// A service that doesn't start stays in the file for the next start.
+func TestStartStoppedKeepsFailed(t *testing.T) {
+	path := stoppedFile(t)
+	require.NoError(t, os.WriteFile(path, []byte("jellyfin\n"), 0o600))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // the fake's Start fails on a cancelled context
+	_, err := StartStopped(ctx, newFake(), path)
+	require.ErrorContains(t, err, "start jellyfin")
+	b, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "jellyfin\n", string(b))
 }
