@@ -109,8 +109,8 @@ func Take(ctx context.Context, c Compose, dir, commit string, keep int, now func
 }
 
 // dumpDatabases dumps the globals and every database of each running
-// postgres service. A postgres service that isn't running is skipped, as
-// the deployer does on a first deploy.
+// postgres service. A postgres service that isn't running is an error: a
+// backup must not report success without its data.
 func dumpDatabases(ctx context.Context, c Compose, p compose.Project, w *writer) error {
 	for _, svc := range p.Postgres {
 		running, err := c.IsRunning(ctx, svc)
@@ -118,7 +118,7 @@ func dumpDatabases(ctx context.Context, c Compose, p compose.Project, w *writer)
 			return err
 		}
 		if !running {
-			continue
+			return fmt.Errorf("postgres service %s is not running", svc)
 		}
 		globals, err := c.Exec(ctx, svc, nil, "pg_dumpall", "-U", "postgres", "--globals-only", "--no-role-passwords")
 		if err != nil {
@@ -160,7 +160,10 @@ func copyVolume(ctx context.Context, c Compose, s compose.Snapshot, w *writer) (
 		if running {
 			// Start even when Stop fails half way.
 			defer func() {
-				if serr := c.Start(ctx, s.Service); serr != nil {
+				// A cancelled run must still bring the service back.
+				sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), time.Minute)
+				defer cancel()
+				if serr := c.Start(sctx, s.Service); serr != nil {
 					err = errors.Join(err, fmt.Errorf("start %s: %w", s.Service, serr))
 				}
 			}()

@@ -57,12 +57,18 @@ func (f *fake) Stop(_ context.Context, svc string) error {
 	f.calls = append(f.calls, "Stop("+svc+")")
 	return nil
 }
-func (f *fake) Start(_ context.Context, svc string) error {
+func (f *fake) Start(ctx context.Context, svc string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	f.calls = append(f.calls, "Start("+svc+")")
 	return nil
 }
-func (f *fake) TarOut(_ context.Context, s compose.Snapshot) ([]byte, error) {
+func (f *fake) TarOut(ctx context.Context, s compose.Snapshot) ([]byte, error) {
 	f.calls = append(f.calls, "TarOut("+s.Service+")")
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	if err := f.tarErr[s.Service]; err != nil {
 		return nil, err
 	}
@@ -199,4 +205,26 @@ func TestTakePrunes(t *testing.T) {
 	assert.Equal(t, "20261223-010000", names[13])
 	assert.FileExists(t, deployer)
 	assert.False(t, strings.Contains(strings.Join(names, ","), "20261201"))
+}
+
+func TestTakePostgresNotRunning(t *testing.T) {
+	dir := t.TempDir()
+	f := newFake()
+	f.running["db"] = false
+	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0))
+	require.ErrorContains(t, err, "postgres service db is not running")
+	names, err := List(dir)
+	require.NoError(t, err)
+	assert.Empty(t, names)
+}
+
+func TestTakeRestartsAfterCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	f := newFake()
+	f.proj.Postgres = nil
+	f.proj.Snapshots = f.proj.Snapshots[1:] // jellyfin only
+	_, err := Take(ctx, f, t.TempDir(), "c", 14, clock(t0))
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Contains(t, f.calls, "Start(jellyfin)")
 }
