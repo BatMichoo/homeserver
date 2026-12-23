@@ -1,0 +1,16 @@
+# Only the Go module (go.mod, go.sum, cmd/, internal/ and embedded files)
+# needs to reach the builder. Leaving the rest out keeps local secrets out of
+# the build and stops edits to docs or tests from busting the build cache.
+.git
+.github
+.superpowers
+.env*
+*.md
+docs/
+scripts/
+Makefile
+testdata/
+**/testdata/
+**/*_test.go
+Dockerfile
+.dockerignore
