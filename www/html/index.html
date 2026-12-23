@@ -937,7 +937,9 @@
         }
         let text, level = "";
         if (b.result === "failed") {
-          text = t("backup_failed", b.error || "?");
+          // The first line of the error is enough here; the log has the rest.
+          text = t("backup_failed", (b.error || "?").split("\n")[0].slice(0, 120));
+          if (b.last_success) text = t("backup_ok", when(b.last_success), bytes(b.size_bytes), b.kept) + " · " + text;
           level = "warn";
         } else if (b.result && b.last_success) {
           text = t("backup_ok", when(b.last_success), bytes(b.size_bytes), b.kept);
