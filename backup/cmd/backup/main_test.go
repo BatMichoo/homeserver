@@ -77,7 +77,7 @@ func testDeps(t *testing.T, now time.Time) deps {
 
 func TestRunOnceHoldsLock(t *testing.T) {
 	d := testDeps(t, time.Date(2026, 12, 23, 3, 0, 0, 0, time.UTC))
-	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), time.Second)
+	unlock, err := lock.Lock(context.Background(), filepath.Join(d.ProjectDir, ".deploy"), time.Second)
 	require.NoError(t, err)
 
 	done := make(chan error, 1)
@@ -104,7 +104,7 @@ func TestRunOnceHoldsLock(t *testing.T) {
 	require.NotNil(t, s.LastSuccess)
 	assert.Nil(t, s.NextRun)
 	// The lock is free again.
-	unlock, err = lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), 0)
+	unlock, err = lock.Lock(context.Background(), filepath.Join(d.ProjectDir, ".deploy"), 0)
 	require.NoError(t, err)
 	unlock()
 }
@@ -194,7 +194,7 @@ func TestRestoreVerifyOnly(t *testing.T) {
 	d := testDeps(t, time.Time{})
 	older, newer := twoBackups(t, &d)
 	// --verify-only takes no lock.
-	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), time.Second)
+	unlock, err := lock.Lock(context.Background(), filepath.Join(d.ProjectDir, ".deploy"), time.Second)
 	require.NoError(t, err)
 	defer unlock()
 
@@ -226,7 +226,7 @@ func TestRestoreNeedsBackup(t *testing.T) {
 func TestRestoreHoldsLock(t *testing.T) {
 	d := testDeps(t, time.Time{})
 	twoBackups(t, &d)
-	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), time.Second)
+	unlock, err := lock.Lock(context.Background(), filepath.Join(d.ProjectDir, ".deploy"), time.Second)
 	require.NoError(t, err)
 
 	done := make(chan error, 1)

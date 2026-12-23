@@ -4,6 +4,7 @@
 package lock
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -12,8 +13,10 @@ import (
 	"time"
 )
 
-// Lock takes dir/lock, waiting up to wait. The returned func releases it.
-func Lock(dir string, wait time.Duration) (func(), error) {
+// Lock takes dir/lock, waiting up to wait. It gives up at once with
+// ctx.Err() when ctx is done, so a stopped container doesn't sit out the
+// wait. The returned func releases it.
+func Lock(ctx context.Context, dir string, wait time.Duration) (func(), error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
@@ -34,6 +37,11 @@ func Lock(dir string, wait time.Duration) (func(), error) {
 			f.Close()
 			return nil, fmt.Errorf("%s is locked (a deploy, make up, backup or restore is running): %w", filepath.Join(dir, "lock"), err)
 		}
-		time.Sleep(50 * time.Millisecond)
+		select {
+		case <-ctx.Done():
+			f.Close()
+			return nil, ctx.Err()
+		case <-time.After(50 * time.Millisecond):
+		}
 	}
 }

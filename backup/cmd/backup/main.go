@@ -179,7 +179,7 @@ func restore(ctx context.Context, d deps, args []string, out io.Writer) error {
 		return nil
 	}
 
-	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), d.LockWait)
+	unlock, err := lock.Lock(ctx, filepath.Join(d.ProjectDir, ".deploy"), d.LockWait)
 	if err != nil {
 		return err
 	}
@@ -299,7 +299,7 @@ func runOnce(ctx context.Context, d deps) error {
 // services it stopped (snapshot.Take does that itself), so ctx is passed
 // through and a SIGTERM stops the backup quickly.
 func take(ctx context.Context, d deps) (snapshot.Result, error) {
-	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), d.LockWait)
+	unlock, err := lock.Lock(ctx, filepath.Join(d.ProjectDir, ".deploy"), d.LockWait)
 	if err != nil {
 		return snapshot.Result{}, err
 	}
