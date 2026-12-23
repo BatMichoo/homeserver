@@ -9,6 +9,8 @@ services:
       homeserver.check: "nginx -t -c /etc/nginx/main/nginx.conf"
       homeserver.reload: "nginx -s reload -c /etc/nginx/main/nginx.conf"
       homeserver.tls: "443"
+      # A restore leaves it running (it only serves files).
+      homeserver.restore: keep
     # Config from a mounted folder (see nginx/main/nginx.conf for why).
     command: ["nginx", "-c", "/etc/nginx/main/nginx.conf", "-g", "daemon off;"]
     healthcheck:
@@ -51,6 +53,8 @@ services:
     labels:
       # The deployer runs it this often (certificate renewal check).
       homeserver.every: "720h"
+      # make autobackup copies the home CA.
+      homeserver.snapshot: "ca:/ca"
     environment:
       COUNTRY_ISO: ${COUNTRY_ISO:-}
       PROVINCE: ${PROVINCE:-}
@@ -72,6 +76,9 @@ services:
   android:
     build:
       context: ./android
+    labels:
+      # make autobackup copies the signing key (Gradle's cache is left out).
+      homeserver.snapshot: "tv-key:/data"
     init: true
     stop_grace_period: 30s
     mem_limit: 3g
@@ -234,6 +241,12 @@ services:
       - "${RENDER_GID:-109}"
     devices:
       - /dev/dri:/dev/dri
+    labels:
+      # make autobackup copies the settings, stopped meanwhile; metadata is
+      # rebuilt by a rescan, so it and the logs are left out.
+      homeserver.snapshot: "jellyfin:/config"
+      homeserver.snapshot.stop: "true"
+      homeserver.snapshot.exclude: "metadata log"
     healthcheck:
       test: ["CMD", "curl", "-fs", "http://localhost:8096/health"]
       interval: 10s
@@ -252,6 +265,10 @@ services:
   # on the host so it can seed.
   transmission:
     image: lscr.io/linuxserver/transmission:4.1.4-r0-ls369@sha256:aaf349cd859ca9d5f34f394c56b8097c267a513283698adc4d07ee61d7cb1a85
+    labels:
+      # make autobackup copies the settings, stopped meanwhile.
+      homeserver.snapshot: "transmission:/config"
+      homeserver.snapshot.stop: "true"
     environment:
       PUID: ${MEDIA_UID:-1000}
       PGID: ${MEDIA_GID:-1000}
@@ -309,18 +326,58 @@ services:
       AUTODEPLOY_GID: ${AUTODEPLOY_GID:-1000}
       DOCKER_GID: ${DOCKER_GID:-999}
 
+  # Opt-in: start with `make autobackup`. Backs up the databases and the
+  # labelled volumes (homeserver.snapshot) every night at BACKUP_AT into
+  # BACKUP_DIR, keeping BACKUP_KEEP; see backup/ and the README. Mounted
+  # like the deployer, and runs as the same user.
+  backup:
+    profiles: [backup]
+    build:
+      context: ./backup
+    restart: unless-stopped
+    init: true
+    # A backup in progress gets time to start the services it stopped.
+    stop_grace_period: 2m
+    user: "${AUTODEPLOY_UID:-1000}:${AUTODEPLOY_GID:-1000}"
+    group_add:
+      - "${DOCKER_GID:-999}"
+    working_dir: ${AUTODEPLOY_DIR:-/autodeploy-dir-unset}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${AUTODEPLOY_DIR:-/autodeploy-dir-unset}:${AUTODEPLOY_DIR:-/autodeploy-dir-unset}
+      - ${BACKUP_DIR:-./backups}:/backups
+      # backup.json, for the dashboard.
+      - ${DEPLOY_PUBLIC_DIR:-./.deploy/public}:/public
+      # BACKUP_AT is the host's local time.
+      - /etc/localtime:/etc/localtime:ro
+    environment:
+      BACKUP_AT: ${BACKUP_AT:-03:00}
+      BACKUP_KEEP: ${BACKUP_KEEP:-14}
+      BACKUP_PROJECT_DIR: ${AUTODEPLOY_DIR:-/autodeploy-dir-unset}
+      AUTODEPLOY_DIR: ${AUTODEPLOY_DIR:-/autodeploy-dir-unset}
+      AUTODEPLOY_UID: ${AUTODEPLOY_UID:-1000}
+      AUTODEPLOY_GID: ${AUTODEPLOY_GID:-1000}
+      DOCKER_GID: ${DOCKER_GID:-999}
+    healthcheck:
+      test: ["CMD", "test", "-f", "/tmp/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+
 volumes:
-  # The home server's databases (back them up!).
+  # The home server's databases (make autobackup backs them up).
   db-data:
-  # The home CA: back it up (make ca-backup). Losing it means every device
-  # has to trust a new CA.
+  # The home CA (make autobackup covers it, or make ca-backup). Losing it
+  # means every device has to trust a new CA.
   ca-data:
-  # The TV app's signing key (back it up: make app-backup; without it
-  # installed copies can't update) and Gradle's downloaded dependencies.
+  # The TV app's signing key (make autobackup covers it, or make app-backup;
+  # without it installed copies can't update) and Gradle's downloaded
+  # dependencies (not backed up).
   android-data:
   android-gradle:
-  # Jellyfin's settings and metadata (rebuilt by a rescan if lost), its
-  # conversion scratch, and Transmission's settings.
+  # Jellyfin's settings and metadata (make autobackup covers the settings;
+  # metadata is rebuilt by a rescan), its conversion scratch (not backed
+  # up), and Transmission's settings (make autobackup covers them).
   jellyfin-config:
   jellyfin-cache:
   transmission-config:

@@ -16,7 +16,7 @@
     "certs": {
       "image": "homeserver-certs",
       "restart": "no",
-      "labels": {"homeserver.snapshot": "ca:/ca"},
+      "labels": {"homeserver.every": "720h", "homeserver.snapshot": "ca:/ca"},
       "volumes": [{"type": "volume", "source": "certs", "target": "/ca"}]
     },
     "db": {
@@ -27,7 +27,7 @@
     "db-setup": {"image": "homeserver-db-setup", "restart": "no", "depends_on": {"db": {"condition": "service_healthy"}}},
     "deployer": {
       "image": "homeserver-deployer",
-      "profiles": ["deployer"],
+      "profiles": ["autodeploy"],
       "restart": "unless-stopped"
     },
     "expenser": {"image": "homeserver-expenser", "restart": "unless-stopped"},
@@ -45,7 +45,12 @@
     "nginx": {
       "image": "nginx",
       "restart": "unless-stopped",
-      "labels": {"homeserver.restore": "keep"}
+      "labels": {
+        "homeserver.check": "nginx -t -c /etc/nginx/main/nginx.conf",
+        "homeserver.reload": "nginx -s reload -c /etc/nginx/main/nginx.conf",
+        "homeserver.restore": "keep",
+        "homeserver.tls": "443"
+      }
     },
     "transmission": {
       "image": "linuxserver/transmission",

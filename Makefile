@@ -19,7 +19,8 @@ CRT_FILE := $(CERT_FOLDER)/homeserver.lan.crt
 reload_nginx = if [ -n "$$($(COMPOSE) ps -q --status running nginx)" ]; then $(COMPOSE) exec -T nginx nginx -s reload -c /etc/nginx/main/nginx.conf; fi
 
 .PHONY: up down check test smoke theme certs renew-certs ca-backup ca-restore app-backup app-restore android-test clean \
-	autodeploy autodeploy-stop autodeploy-logs deploy-e2e deploy-selfupdate-e2e
+	autodeploy autodeploy-stop autodeploy-logs deploy-e2e deploy-selfupdate-e2e \
+	autobackup autobackup-stop autobackup-logs backup restore
 
 # The shared look (github.com/BatMichoo/theme) the dashboard uses. Its files
 # are copied into www/html/theme/ and committed; `make theme` refreshes them
@@ -60,7 +61,7 @@ check:
 	cd auth && go vet ./...
 	cd deploy && go vet ./...
 	cd backup && go vet ./...
-	docker compose --env-file .env.template config --format json | (cd deploy && go run ./cmd/deploy lint --project-dir "$(CURDIR)")
+	docker compose --profile backup --env-file .env.template config --format json | (cd deploy && go run ./cmd/deploy lint --project-dir "$(CURDIR)")
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=check \
 		-keyout "$$tmp/homeserver.lan.key" -out "$$tmp/homeserver.lan.crt" 2>/dev/null && \
@@ -214,3 +215,49 @@ autodeploy-stop:
 
 autodeploy-logs:
 	docker compose --profile autodeploy logs -f deployer
+
+# --- Backups: every night, opt-in (see backup/ and the README) ---
+# The backup service runs as you with the Docker group, like the deployer.
+BACKUP_ENV := $(AUTODEPLOY_ENV)
+BACKUP_RUN := $(BACKUP_ENV) $(COMPOSE) --profile backup run --rm -T backup
+
+# The backup folder (BACKUP_DIR in .env, else ./backups), made here so it
+# belongs to you, and private (it holds the home CA's key).
+BACKUP_FOLDER = $$(v=$$(sed -n 's/^BACKUP_DIR=//p' .env 2>/dev/null | tail -1 | tr -d "\"'"); echo "$${v:-./backups}")
+make_backup_folder = d=$(BACKUP_FOLDER); mkdir -p "$$d" .deploy/public && chmod 700 "$$d"
+
+autobackup:
+	@$(make_backup_folder)
+	$(BACKUP_ENV) $(COMPOSE) --profile backup up -d --build backup
+
+autobackup-stop:
+	$(BACKUP_ENV) $(COMPOSE) --profile backup stop backup
+
+autobackup-logs:
+	$(BACKUP_ENV) $(COMPOSE) --profile backup logs -f backup
+
+# backup takes one backup now, whether or not make autobackup is on.
+backup:
+	@$(make_backup_folder)
+	$(BACKUP_ENV) $(COMPOSE) --profile backup build -q backup
+	$(BACKUP_RUN) now
+
+# restore puts a backup back: BACKUP=<name> (default the newest), PART=db
+# or a snapshot name (default everything), YES=1 to skip the question. The
+# backup is checked first; nothing changes if it doesn't check out. make up
+# starts the services again only when the restore worked.
+restore:
+	@$(make_backup_folder)
+	$(BACKUP_ENV) $(COMPOSE) --profile backup build -q backup
+	@out=$$($(BACKUP_RUN) restore --verify-only $(if $(PART),--part $(PART)) $(BACKUP)) || exit 1; \
+	name=$${out%% *}; \
+	if [ "$(YES)" != 1 ]; then \
+		printf 'This replaces the current data with backup %s. Type yes to go on: ' "$$name"; \
+		read -r answer; \
+		[ "$$answer" = yes ] || { echo "Nothing restored."; exit 1; }; \
+	fi; \
+	$(BACKUP_RUN) restore $(if $(PART),--part $(PART)) "$$name" || { \
+		echo "Restore failed: services are stopped and data may be partly restored. Fix the cause and run make restore again, or make up to start as is."; \
+		exit 1; \
+	}
+	$(MAKE) up

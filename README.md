@@ -23,6 +23,8 @@ Right now it runs:
   `https://expenser.<LAN_DOMAIN>/` (see Expenser below).
 - **deployer** (opt-in, `make autodeploy`): deploys `main` after CI
   passes, one service at a time, and runs the certificate check monthly.
+- **backup** (opt-in, `make autobackup`): backs up the databases and the
+  settings that can't be downloaded again every night (see Backups below).
 
 ## Setup
 
@@ -89,6 +91,9 @@ why (usually a missing `LAN_DOMAIN` or `LAN_IP`).
 | `JELLYFIN_USER`, `JELLYFIN_PASSWORD` | Jellyfin's service account (the media app creates it) | `media`, long random string |
 | `TRANSMISSION_USER`, `TRANSMISSION_PASSWORD` | Transmission's login (only the media app uses it) | `media`, long random string |
 | `TRANSMISSION_PEER_PORT` | Port other peers reach Transmission on, open on the host (default 51413) | `51413` |
+| `BACKUP_DIR` | Where the nightly backups go (default `./backups`); see Backups | `/srv/backups` |
+| `BACKUP_AT` | When the nightly backup runs, in the server's local time (default `03:00`) | `03:00` |
+| `BACKUP_KEEP` | How many backups are kept (default 14) | `14` |
 
 ## TLS Certificate
 
@@ -324,6 +329,88 @@ include /etc/nginx/snippets/security-headers.conf;
 lines as soon as a block sets one. To redirect to HTTPS, use
 `https://$host$https_port_suffix$request_uri` so a non-default
 `HTTPS_PORT` is kept.
+
+## Backups
+
+Opt-in. On the server, once:
+
+```sh
+make autobackup
+```
+
+This starts the `backup` container (code in `backup/`). Every night at
+`BACKUP_AT` (default `03:00`, the server's local time) it takes a backup
+into `BACKUP_DIR` (default `./backups`) and keeps the newest `BACKUP_KEEP`
+(default 14). If the server was off at that hour, it backs up soon after
+it starts when the last good backup is more than a day old. It doesn't
+need the deployer.
+
+**What's saved,** in one folder per backup, `<BACKUP_DIR>/<YYYYMMDD-HHMMSS>/`
+(UTC):
+
+- every Postgres database in `db`, and its roles (without passwords;
+  `db-setup` sets those from `.env`);
+- the home CA (`ca-data`), the TV app's signing key (`android-data`),
+  Jellyfin's settings, users and watch history (`jellyfin-config`, without
+  its `metadata` and `log`), and Transmission's settings and torrent list
+  (`transmission-config`). Jellyfin and Transmission are stopped for a few
+  seconds while they're copied;
+- `manifest.json`: when, the commit, and each file's size and SHA-256.
+
+**Never saved:** the films and series, or anything else in `MEDIA_DIR`
+(they can be downloaded again), Jellyfin's metadata and conversion
+scratch, and Gradle's cache.
+
+A backup is written as `<name>.partial/` and renamed only once all of it
+worked, so a failed one never looks complete, and old ones are pruned
+only after a success. The deployer's pre-deploy `.sql.gz` dumps at the top
+of `backups/` are left alone.
+
+**For now the backups are on the same disk as the data.** They help with
+mistakes, a bad deploy, a broken update or a corrupted database, but not
+with the disk dying. Copy the folder somewhere else to be safe from that.
+
+**Keep the folder private.** It holds the home CA's key, which can sign a
+certificate for any website. `make` makes it `0700` and the files are
+`0600`, owned by you; don't loosen that, and keep any copy as private.
+
+- `make backup` takes one backup now, whether or not `make autobackup` is
+  on.
+- `make autobackup-logs` shows what it's doing. `make autobackup-stop`
+  stops it.
+- The dashboard's Server card shows the last backup (from
+  `/deploy/backup.json`) once the service is on or has run.
+
+### Restoring
+
+```sh
+make restore                          # the newest backup, everything
+make restore BACKUP=20261223-030000   # a given one (its folder name)
+make restore PART=db                  # only one part
+```
+
+It first checks the backup against its manifest (every file there and
+matching its SHA-256) and stops without changing anything if it doesn't.
+Then it names the backup and asks you to type `yes` (`YES=1` skips the
+question), stops every service except `db` and `nginx`, puts the data
+back, and runs `make up`. Databases are dropped and loaded from the
+backup; databases not in it are left alone. Each volume is emptied and
+unpacked (Jellyfin keeps its current `metadata` and `log`).
+
+`PART` is `db` (the databases), `ca`, `tv-key`, `jellyfin` or
+`transmission`. On a new server, copy the backup folder into `BACKUP_DIR`
+first.
+
+If the restore fails part-way, it says so and doesn't start anything: the
+services stay stopped and the data may be partly restored. Fix the cause
+and run `make restore` again, or `make up` to start as is.
+
+Which volumes are copied comes from labels in `docker-compose.yaml`, on
+the service that owns each one: `homeserver.snapshot: "<name>:<path>"`
+(the name is its `PART`), `homeserver.snapshot.stop: "true"` to stop it
+during the copy, and `homeserver.snapshot.exclude: "<entry> ..."` for
+top-level entries left out. `homeserver.restore: keep` leaves a service
+running during a restore (nginx).
 
 ## Deploying (the deployer)
 
