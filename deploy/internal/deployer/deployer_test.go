@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/BatMichoo/homeserver/deploy/internal/ci"
+	"github.com/BatMichoo/homeserver/deploy/internal/compose"
 	"github.com/BatMichoo/homeserver/deploy/internal/state"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -403,4 +404,65 @@ func TestStatusWrittenAfterPoll(t *testing.T) {
 	assert.Equal(t, "partial", st["last_result"])
 	assert.Len(t, st["held"], 1)
 	assert.NotNil(t, st["cert_expiry"])
+}
+
+// optIn is an opt-in service: profiled, deployed only while it runs.
+func optIn() compose.Service {
+	return svc("backup", built("backup"), profiled("backup"), labelled(compose.LabelDeploy, compose.DeployWhenRunning),
+		rawDef(`{"build":{"context":"backup"},"profiles":["backup"]}`))
+}
+
+func TestDeployDoesNotStartStoppedOptIn(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.compose.stopped["backup"] = true
+	w.push("c2", "backup change", stack(with(optIn())), "backup/main.go")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Equal(t, "c2", w.git.head)
+	assert.Empty(t, w.compose.calls, "a stopped opt-in service is left alone")
+	assert.Equal(t, "deployed", w.state().LastResult)
+}
+
+func TestDeployRebuildsRunningOptIn(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.push("c2", "backup change", stack(with(optIn())), "backup/main.go")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Equal(t, []string{"build backup", "up backup", "prune"}, w.compose.calls)
+	assert.Equal(t, "img-backup@c2", w.compose.images["backup"])
+	assert.Equal(t, "deployed", w.state().LastResult)
+}
+
+func TestDeployLeavesUnlabelledProfiledService(t *testing.T) {
+	deployer := svc("deployer", built("deploy"), profiled("autodeploy"), rawDef(`{"build":{"context":"deploy"},"profiles":["autodeploy"]}`))
+	w := newWorld(t, stack(with(deployer)))
+	w.push("c2", "deployer change", stack(with(deployer)), "deploy/main.go")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Empty(t, w.compose.calls, "the deployer's own service is never deployed like the others")
+}
+
+func TestOptInAppearingIsNotRemoval(t *testing.T) {
+	w := newWorld(t, stack())
+	w.compose.images["backup"] = "img-backup@c1" // running, though c1 doesn't have it
+	w.push("c2", "add backup", stack(with(optIn())), "backup/main.go", "docker-compose.yaml")
+	require.NoError(t, w.d.Poll(ctx))
+	assert.Equal(t, "c2", w.git.head)
+	for _, c := range w.compose.calls {
+		assert.NotContains(t, c, "rm ")
+		assert.NotContains(t, c, "up-all")
+	}
+	assert.Equal(t, "deployed", w.state().LastResult)
+	assert.False(t, w.state().IsSkipped("c2"))
+}
+
+func TestOptInSetIsDecidedOncePerPoll(t *testing.T) {
+	w := newWorld(t, stack(with(optIn())))
+	w.push("c2", "backup change", stack(with(optIn())), "backup/main.go", "README.md")
+	// The backup stops (say, by hand) during the pre-deploy backup: the new
+	// config still sees it, so it isn't taken for removed.
+	w.d.Backup = func(ctx context.Context, p compose.Project, commit string) error {
+		w.compose.stopped["backup"] = true
+		return nil
+	}
+	require.NoError(t, w.d.Poll(ctx))
+	assert.NotContains(t, w.compose.calls, "rm backup")
+	assert.Contains(t, w.compose.calls, "up backup")
 }

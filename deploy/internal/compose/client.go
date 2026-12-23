@@ -21,6 +21,10 @@ type Client struct {
 	R            run.Runner
 	Dir          string // the checkout
 	OverrideFile string // .deploy/override.yaml (used when it exists)
+	// OptIn is the opt-in services Config includes (see Project.OptIn),
+	// as RefreshOptIn found them running. Nil: the ones running at each
+	// call to Config.
+	OptIn map[string]bool
 }
 
 func (c Client) files() []string {
@@ -42,14 +46,60 @@ func (c Client) compose(ctx context.Context, stdin io.Reader, args ...string) ([
 }
 
 // Config is the checkout's resolved configuration, without the override,
-// so commits can be compared.
+// so commits can be compared. Of the profiled services it has only the
+// opt-in ones that run (OptIn).
 func (c Client) Config(ctx context.Context) (Project, error) {
+	p, err := c.allProfiles(ctx)
+	if err != nil {
+		return Project{}, err
+	}
+	running := c.OptIn
+	if running == nil {
+		if running, err = c.runningOptIn(ctx, p); err != nil {
+			return Project{}, err
+		}
+	}
+	return p.Active(running), nil
+}
+
+// RefreshOptIn records which opt-in services run now; Config includes
+// those until the next call, so configs read meanwhile (before and after
+// a deploy) agree.
+func (c *Client) RefreshOptIn(ctx context.Context) error {
+	p, err := c.allProfiles(ctx)
+	if err != nil {
+		return err
+	}
+	running, err := c.runningOptIn(ctx, p)
+	if err != nil {
+		return err
+	}
+	c.OptIn = running
+	return nil
+}
+
+// allProfiles is the configuration with every service, profiled or not.
+func (c Client) allProfiles(ctx context.Context) (Project, error) {
 	out, err := c.R.Run(ctx, c.Dir, nil, "docker", "compose", "--project-directory", c.Dir,
-		"-f", filepath.Join(c.Dir, BaseFile), "config", "--format", "json")
+		"-f", filepath.Join(c.Dir, BaseFile), "--profile", "*", "config", "--format", "json")
 	if err != nil {
 		return Project{}, err
 	}
 	return Parse(out, c.Dir)
+}
+
+func (c Client) runningOptIn(ctx context.Context, p Project) (map[string]bool, error) {
+	running := map[string]bool{}
+	for _, name := range p.OptIn() {
+		ok, err := c.Running(ctx, name)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			running[name] = true
+		}
+	}
+	return running, nil
 }
 
 // Build builds a service's image.

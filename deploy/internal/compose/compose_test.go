@@ -1,7 +1,11 @@
 package compose
 
 import (
+	"context"
+	"errors"
+	"io"
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -99,4 +103,74 @@ func TestParseBuildPaths(t *testing.T) {
 		"healthcheck":{"test":["CMD","true"]}}}}`), "/x")
 	require.NoError(t, err)
 	assert.ElementsMatch(t, []string{"web", "docker/web.Dockerfile", "shared"}, p.Services["web"].BuildPaths)
+}
+
+// fakeRunner answers docker compose's config and ps for a fixture project.
+type fakeRunner struct {
+	config  string
+	running map[string]bool
+	calls   []string
+}
+
+func (r *fakeRunner) Run(ctx context.Context, dir string, stdin io.Reader, name string, args ...string) ([]byte, error) {
+	cmd := strings.Join(args, " ")
+	r.calls = append(r.calls, cmd)
+	switch {
+	case strings.Contains(cmd, " config "):
+		return []byte(r.config), nil
+	case strings.Contains(cmd, " ps "):
+		svc := args[len(args)-1]
+		if r.running[svc] {
+			return []byte("abc123\n"), nil
+		}
+		return nil, nil
+	}
+	return nil, errors.New("unexpected command: " + cmd)
+}
+
+const profiledProject = `{"name":"hs","services":{
+	"web":{"image":"web:1"},
+	"backup":{"image":"backup:1","profiles":["backup"],"labels":{"homeserver.deploy":"when-running"}},
+	"deployer":{"image":"deployer:1","profiles":["autodeploy"]}}}`
+
+func TestParseProfiles(t *testing.T) {
+	p, err := Parse([]byte(profiledProject), "/x")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"backup"}, p.Services["backup"].Profiles)
+	assert.Empty(t, p.Services["web"].Profiles)
+	assert.Equal(t, []string{"backup"}, p.OptIn(), "profiled and labelled only")
+}
+
+func TestConfigKeepsRunningOptInProfileOnly(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		running map[string]bool
+		want    []string
+	}{
+		{"backup running", map[string]bool{"backup": true}, []string{"backup", "web"}},
+		{"backup stopped", map[string]bool{}, []string{"web"}},
+		{"deployer running, no label", map[string]bool{"deployer": true}, []string{"web"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := &fakeRunner{config: profiledProject, running: tc.running}
+			p, err := Client{R: r, Dir: "/x"}.Config(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, p.Order())
+			assert.Contains(t, r.calls[0], "--profile * config --format json")
+		})
+	}
+}
+
+func TestConfigUsesTheOptInSetOnceRead(t *testing.T) {
+	r := &fakeRunner{config: profiledProject, running: map[string]bool{"backup": true}}
+	c := &Client{R: r, Dir: "/x"}
+	require.NoError(t, c.RefreshOptIn(context.Background()))
+	assert.Equal(t, map[string]bool{"backup": true}, c.OptIn)
+
+	r.running["backup"] = false // stopped since: the set read earlier still holds
+	r.calls = nil
+	p, err := c.Config(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []string{"backup", "web"}, p.Order())
+	assert.Len(t, r.calls, 1, "no ps: the set is already known")
 }

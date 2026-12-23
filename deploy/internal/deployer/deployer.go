@@ -56,6 +56,9 @@ type Git interface {
 // Compose runs the project.
 type Compose interface {
 	Config(ctx context.Context) (compose.Project, error)
+	// RefreshOptIn decides which opt-in services Config has from now on:
+	// the ones running (it never starts one).
+	RefreshOptIn(ctx context.Context) error
 	Build(ctx context.Context, svc string) error
 	Pull(ctx context.Context, svc string) error
 	PrepareAll(ctx context.Context) error
@@ -309,6 +312,10 @@ func (d *Deployer) Poll(ctx context.Context) error {
 	d.step(ctx, remote, "backup", "")
 	defer d.endProgress()
 
+	// Once per deploy, so the configs before and after it agree on them.
+	if err := d.Compose.RefreshOptIn(ctx); err != nil {
+		return err
+	}
 	old, err := d.Compose.Config(ctx)
 	if err != nil {
 		return err

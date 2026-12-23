@@ -109,12 +109,30 @@ type fakeCompose struct {
 	tags          map[string]string // tag -> image
 	calls         []string
 	onUp          func(svc string) // called as a service is started
+	optIn         map[string]bool  // set by RefreshOptIn; nil: whatever runs at each Config
 }
 
 func (c *fakeCompose) call(s string) { c.calls = append(c.calls, s) }
 
-func (c *fakeCompose) Config(context.Context) (compose.Project, error) {
-	return c.git.commits[c.git.head].cfg, nil
+func (c *fakeCompose) Config(ctx context.Context) (compose.Project, error) {
+	running := c.optIn
+	if running == nil {
+		running = c.runningOptIn(ctx)
+	}
+	return c.git.commits[c.git.head].cfg.Active(running), nil
+}
+func (c *fakeCompose) RefreshOptIn(ctx context.Context) error {
+	c.optIn = c.runningOptIn(ctx)
+	return nil
+}
+func (c *fakeCompose) runningOptIn(ctx context.Context) map[string]bool {
+	set := map[string]bool{}
+	for _, name := range c.git.commits[c.git.head].cfg.OptIn() {
+		if ok, _ := c.Running(ctx, name); ok {
+			set[name] = true
+		}
+	}
+	return set
 }
 func (c *fakeCompose) Build(ctx context.Context, svc string) error {
 	c.call("build " + svc)
@@ -341,6 +359,9 @@ func labelled(k, v string) func(*compose.Service) {
 }
 func rawDef(r string) func(*compose.Service) {
 	return func(s *compose.Service) { s.Raw = json.RawMessage(r) }
+}
+func profiled(names ...string) func(*compose.Service) {
+	return func(s *compose.Service) { s.Profiles = names }
 }
 func oneShot(s *compose.Service) { s.Restart = "no"; s.Healthcheck = false }
 

@@ -11,6 +11,14 @@ import (
 	"strings"
 )
 
+// An opt-in service (one with profiles, left out of a plain `up`) is part
+// of the deployed project only while it runs, when it's labelled
+// LabelDeploy: DeployWhenRunning. Other profiled services are never.
+const (
+	LabelDeploy       = "homeserver.deploy"
+	DeployWhenRunning = "when-running"
+)
+
 // Mount is a volume of a service.
 type Mount struct{ Type, Source, Target string }
 
@@ -25,6 +33,7 @@ type Service struct {
 	Labels       map[string]string
 	Mounts       []Mount
 	Healthcheck  bool            // defined and not disabled
+	Profiles     []string        // none: started by a plain up
 	Raw          json.RawMessage // as compose printed it, with project paths made relative
 }
 
@@ -56,6 +65,7 @@ type rawService struct {
 		AdditionalContexts map[string]string `json:"additional_contexts"`
 	} `json:"build"`
 	Restart   string                     `json:"restart"`
+	Profiles  []string                   `json:"profiles"`
 	DependsOn map[string]json.RawMessage `json:"depends_on"`
 	Labels    map[string]string          `json:"labels"`
 	Volumes   []struct {
@@ -89,7 +99,7 @@ func Parse(data []byte, projectDir string) (Project, error) {
 			return Project{}, fmt.Errorf("compose config: service %s: %w", name, err)
 		}
 		s := Service{
-			Name: name, Image: rs.Image, Restart: rs.Restart, Labels: rs.Labels, Raw: raw,
+			Name: name, Image: rs.Image, Restart: rs.Restart, Labels: rs.Labels, Profiles: rs.Profiles, Raw: raw,
 			Healthcheck: rs.Healthcheck != nil && !rs.Healthcheck.Disable &&
 				!(len(rs.Healthcheck.Test) > 0 && rs.Healthcheck.Test[0] == "NONE"),
 		}
@@ -136,6 +146,32 @@ func buildPaths(context, dockerfile string, extra map[string]string) []string {
 		paths = append(paths, strings.TrimSuffix(filepath.ToSlash(filepath.Clean(v)), "/"))
 	}
 	return paths
+}
+
+// OptIn lists the profiled services labelled to be deployed while they
+// run, by name.
+func (p Project) OptIn() []string {
+	var names []string
+	for n, s := range p.Services {
+		if len(s.Profiles) > 0 && s.Labels[LabelDeploy] == DeployWhenRunning {
+			names = append(names, n)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// Active is the project without the profiled services that aren't in
+// use: one stays only when running has it (see OptIn).
+func (p Project) Active(running map[string]bool) Project {
+	services := map[string]Service{}
+	for n, s := range p.Services {
+		if len(s.Profiles) == 0 || running[n] {
+			services[n] = s
+		}
+	}
+	p.Services = services
+	return p
 }
 
 // Order lists the services so each comes after what it depends on (ties

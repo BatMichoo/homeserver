@@ -332,6 +332,9 @@ services:
   # like the deployer, and runs as the same user.
   backup:
     profiles: [backup]
+    labels:
+      # The deployer updates it while it runs, and never starts it.
+      homeserver.deploy: when-running
     build:
       context: ./backup
     restart: unless-stopped
