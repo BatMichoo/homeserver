@@ -2,12 +2,16 @@
 //
 //	backup [run]    back up every night at BACKUP_AT (see the README)
 //	backup now      take one backup now
+//	backup restore [--verify-only] [--part P] [name]
+//	                check a backup and put it back (the newest by default)
 package main
 
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -40,8 +44,10 @@ func main() {
 		os.Exit(runLoop())
 	case args[0] == "now":
 		os.Exit(runNow())
+	case args[0] == "restore":
+		os.Exit(runRestore(args[1:]))
 	}
-	fmt.Fprintln(os.Stderr, "usage: backup [run] | backup now")
+	fmt.Fprintln(os.Stderr, "usage: backup [run] | backup now | backup restore [--verify-only] [--part P] [name]")
 	os.Exit(2)
 }
 
@@ -123,6 +129,91 @@ func runNow() int {
 		return 1
 	}
 	return 0
+}
+
+// runRestore is `backup restore`.
+func runRestore(args []string) int {
+	_, d, logger, err := setup()
+	if err != nil {
+		logger.Print(err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	if err := restore(ctx, d, args, os.Stdout); err != nil {
+		logger.Print(err)
+		if errors.Is(err, flag.ErrHelp) {
+			return 2
+		}
+		return 1
+	}
+	return 0
+}
+
+// restore checks a backup and, unless --verify-only, puts it back under
+// the checkout's lock. It leaves the stopped services stopped: the Makefile
+// runs `make up` afterwards.
+func restore(ctx context.Context, d deps, args []string, out io.Writer) error {
+	flags := flag.NewFlagSet("restore", flag.ContinueOnError)
+	flags.SetOutput(io.Discard)
+	verifyOnly := flags.Bool("verify-only", false, "only check the backup against its manifest")
+	part := flags.String("part", "", "restore only this part: db or a snapshot name")
+	if err := flags.Parse(args); err != nil {
+		return fmt.Errorf("restore: %w", err)
+	}
+	if flags.NArg() > 1 {
+		return fmt.Errorf("restore: want at most one backup name, got %s", strings.Join(flags.Args(), " "))
+	}
+	name, err := pickBackup(d.BackupDir, flags.Arg(0))
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(d.BackupDir, name)
+
+	if *verifyOnly {
+		m, err := snapshot.Verify(dir)
+		if err != nil {
+			return fmt.Errorf("backup %s: %w", name, err)
+		}
+		fmt.Fprintf(out, "%s %s\n", name, m.Created.UTC().Format(time.RFC3339))
+		return nil
+	}
+
+	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), d.LockWait)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	what := "everything"
+	if *part != "" {
+		what = *part
+	}
+	d.Log.Printf("restoring %s from %s", what, name)
+	if err := snapshot.Restore(ctx, d.Compose, dir, *part); err != nil {
+		return fmt.Errorf("restore %s from %s: %w", what, name, err)
+	}
+	d.Log.Printf("restored %s from %s", what, name)
+	return nil
+}
+
+// pickBackup is the named complete backup, or the newest when name is "".
+func pickBackup(dir, name string) (string, error) {
+	names, err := snapshot.List(dir)
+	if err != nil {
+		return "", err
+	}
+	if name == "" {
+		if len(names) == 0 {
+			return "", fmt.Errorf("no complete backup in %s", dir)
+		}
+		return names[len(names)-1], nil
+	}
+	for _, n := range names {
+		if n == name {
+			return n, nil
+		}
+	}
+	return "", fmt.Errorf("no complete backup named %q in %s", name, dir)
 }
 
 // runLoop is `backup run`: back up every night until stopped.

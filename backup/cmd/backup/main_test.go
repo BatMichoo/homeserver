@@ -8,6 +8,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -161,4 +162,73 @@ func TestStartStatus(t *testing.T) {
 	assert.Equal(t, "failed", s.Result)
 	assert.Equal(t, "boom", s.Error)
 	assert.True(t, next.Equal(*s.NextRun))
+}
+
+// twoBackups takes backups at 01:00 and 02:00 and returns their names.
+func twoBackups(t *testing.T, d *deps) (string, string) {
+	t.Helper()
+	for _, h := range []int{1, 2} {
+		at := time.Date(2026, 12, 23, h, 0, 0, 0, time.UTC)
+		d.Now = func() time.Time { return at }
+		require.NoError(t, runOnce(context.Background(), *d))
+	}
+	return "20261223-010000", "20261223-020000"
+}
+
+func TestRestoreVerifyOnly(t *testing.T) {
+	d := testDeps(t, time.Time{})
+	older, newer := twoBackups(t, &d)
+	// --verify-only takes no lock.
+	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), time.Second)
+	require.NoError(t, err)
+	defer unlock()
+
+	var out strings.Builder
+	require.NoError(t, restore(context.Background(), d, []string{"--verify-only"}, &out))
+	assert.Equal(t, newer+" 2026-12-23T02:00:00Z\n", out.String(), "the newest by default")
+
+	out.Reset()
+	require.NoError(t, restore(context.Background(), d, []string{"--verify-only", older}, &out))
+	assert.Equal(t, older+" 2026-12-23T01:00:00Z\n", out.String())
+
+	require.NoError(t, os.WriteFile(filepath.Join(d.BackupDir, older, "volume-ca.tar.gz"), []byte("archivX"), 0o600))
+	err = restore(context.Background(), d, []string{"--verify-only", older}, io.Discard)
+	assert.ErrorContains(t, err, "volume-ca.tar.gz")
+}
+
+func TestRestoreNeedsBackup(t *testing.T) {
+	d := testDeps(t, time.Time{})
+	err := restore(context.Background(), d, nil, io.Discard)
+	assert.ErrorContains(t, err, "no complete backup")
+
+	twoBackups(t, &d)
+	err = restore(context.Background(), d, []string{"--verify-only", "../20261223-010000"}, io.Discard)
+	assert.ErrorContains(t, err, "no complete backup named")
+	err = restore(context.Background(), d, []string{"a", "b"}, io.Discard)
+	assert.ErrorContains(t, err, "at most one")
+}
+
+func TestRestoreHoldsLock(t *testing.T) {
+	d := testDeps(t, time.Time{})
+	twoBackups(t, &d)
+	unlock, err := lock.Lock(filepath.Join(d.ProjectDir, ".deploy"), time.Second)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() { done <- restore(context.Background(), d, []string{"--part", "ca"}, io.Discard) }()
+	select {
+	case err := <-done:
+		t.Fatalf("restore finished while the lock was held: %v", err)
+	case <-time.After(300 * time.Millisecond):
+	}
+	unlock()
+	select {
+	case err := <-done:
+		require.NoError(t, err)
+	case <-time.After(5 * time.Second):
+		t.Fatal("restore did not proceed after the lock was released")
+	}
+
+	err = restore(context.Background(), d, []string{"--part", "photos"}, io.Discard)
+	assert.ErrorContains(t, err, `unknown part "photos"`)
 }
