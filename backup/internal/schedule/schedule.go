@@ -26,13 +26,19 @@ func ParseAt(s string) (hour, min int, err error) {
 }
 
 // NextRun returns when the next backup should start. When there has been no
-// successful backup (lastSuccess is the zero value) or the last one is more
-// than 24 hours old, it returns a minute from now, so a server that was off
-// at night catches up soon after it starts. Otherwise it returns the next
-// hour:min in now's location that is strictly after now. The date is built
-// with time.Date, so a daylight saving change cannot skip or repeat a night.
+// successful backup (lastSuccess is the zero value) or the last one is
+// older than the most recent hour:min at or before now, that night was
+// missed, so it returns a minute from now: a server that was off at night,
+// or restarted before a late run's next night came round, catches up soon
+// after it starts. Otherwise it returns the next hour:min in now's location
+// that is strictly after now. The dates are built with time.Date, so a
+// daylight saving change cannot skip or repeat a night.
 func NextRun(now time.Time, hour, min int, lastSuccess time.Time) time.Time {
-	if lastSuccess.IsZero() || now.Sub(lastSuccess) > 24*time.Hour {
+	slot := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, now.Location())
+	if slot.After(now) {
+		slot = time.Date(now.Year(), now.Month(), now.Day()-1, hour, min, 0, 0, now.Location())
+	}
+	if lastSuccess.IsZero() || lastSuccess.Before(slot) {
 		return now.Add(time.Minute)
 	}
 	next := time.Date(now.Year(), now.Month(), now.Day(), hour, min, 0, 0, now.Location())

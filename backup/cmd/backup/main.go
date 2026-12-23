@@ -226,7 +226,7 @@ func runLoop() int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	// Catch up soon when the last good backup is more than a day old.
+	// Catch up soon when the last good backup is older than the latest BACKUP_AT.
 	last, err := newest(d.BackupDir)
 	if err != nil {
 		logger.Printf("reading backups: %v", err)

@@ -26,6 +26,22 @@ func TestNextRunCatchUp(t *testing.T) {
 	assert.Equal(t, now.Add(time.Minute), NextRun(now, 3, 0, time.Time{}))
 }
 
+// Yesterday's backup ran late (it waited for the lock, or was an hourly
+// retry), and the service restarts after today's 03:00 but before it ran:
+// today's backup is still due, so it catches up.
+func TestNextRunCatchUpAfterLateRun(t *testing.T) {
+	now := time.Date(2026, 6, 10, 4, 0, 0, 0, time.UTC)
+	last := time.Date(2026, 6, 9, 5, 0, 0, 0, time.UTC)
+	assert.Equal(t, now.Add(time.Minute), NextRun(now, 3, 0, last))
+}
+
+// A backup after today's 03:00 (a late run or a catch-up) covers today.
+func TestNextRunAfterTodaysSlotWaitsForTomorrow(t *testing.T) {
+	now := time.Date(2026, 6, 10, 10, 0, 0, 0, time.UTC)
+	last := time.Date(2026, 6, 10, 5, 0, 0, 0, time.UTC)
+	assert.Equal(t, time.Date(2026, 6, 11, 3, 0, 0, 0, time.UTC), NextRun(now, 3, 0, last))
+}
+
 func TestNextRunDST(t *testing.T) {
 	sofia, err := time.LoadLocation("Europe/Sofia")
 	require.NoError(t, err)
