@@ -94,7 +94,8 @@ func Restore(ctx context.Context, c Compose, dir, part string) error {
 			return err
 		}
 		// Without ON_ERROR_STOP: roles that already exist only print an error.
-		_, err = c.Exec(ctx, f.Service, bytes.NewReader(dropPostgresRole(sql)), "psql", "-U", "postgres", "-d", "postgres")
+		// Terse errors keep SQL and row data out of the error (and the logs).
+		_, err = c.Exec(ctx, f.Service, bytes.NewReader(dropPostgresRole(sql)), "psql", "-U", "postgres", "-d", "postgres", "-v", "VERBOSITY=terse")
 		if err != nil {
 			return fmt.Errorf("load globals of %s: %w", f.Service, err)
 		}
@@ -105,7 +106,7 @@ func Restore(ctx context.Context, c Compose, dir, part string) error {
 			return err
 		}
 		// The dump drops and re-creates its own database.
-		_, err = c.Exec(ctx, f.Service, bytes.NewReader(sql), "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1")
+		_, err = c.Exec(ctx, f.Service, bytes.NewReader(sql), "psql", "-U", "postgres", "-d", "postgres", "-v", "VERBOSITY=terse", "-v", "ON_ERROR_STOP=1")
 		if err != nil {
 			return fmt.Errorf("load %s/%s: %w", f.Service, f.Database, err)
 		}

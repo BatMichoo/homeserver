@@ -94,8 +94,8 @@ func writeBackup(t *testing.T) string {
 }
 
 const (
-	psqlGlobals = "Exec(db psql -U postgres -d postgres)"
-	psqlDump    = "Exec(db psql -U postgres -d postgres -v ON_ERROR_STOP=1)"
+	psqlGlobals = "Exec(db psql -U postgres -d postgres -v VERBOSITY=terse)"
+	psqlDump    = "Exec(db psql -U postgres -d postgres -v VERBOSITY=terse -v ON_ERROR_STOP=1)"
 )
 
 func TestVerifyAcceptsBackup(t *testing.T) {
