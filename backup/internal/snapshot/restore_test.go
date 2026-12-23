@@ -218,3 +218,15 @@ func TestRestorePartMissingFromBackup(t *testing.T) {
 	assert.ErrorContains(t, err, "no transmission")
 	assert.Empty(t, f.calls)
 }
+
+func TestCheckPart(t *testing.T) {
+	f := newRestoreFake()
+	f.proj.Snapshots = append(f.proj.Snapshots, compose.Snapshot{Name: "transmission", Service: "transmission", Path: "/config"})
+	m, err := Verify(writeBackup(t))
+	require.NoError(t, err)
+	require.NoError(t, CheckPart(context.Background(), f, m, "ca"))
+	require.NoError(t, CheckPart(context.Background(), f, m, PartDB))
+	assert.ErrorContains(t, CheckPart(context.Background(), f, m, "photos"), `unknown part "photos"`)
+	assert.ErrorContains(t, CheckPart(context.Background(), f, m, "transmission"), "no transmission")
+	assert.Empty(t, f.calls)
+}

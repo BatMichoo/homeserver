@@ -175,6 +175,12 @@ func restore(ctx context.Context, d deps, args []string, out io.Writer) error {
 		if err != nil {
 			return fmt.Errorf("backup %s: %w", name, err)
 		}
+		// A bad PART is caught here, before the Makefile asks to go on.
+		if *part != "" {
+			if err := snapshot.CheckPart(ctx, d.Compose, m, *part); err != nil {
+				return fmt.Errorf("restore %s from %s: %w", *part, name, err)
+			}
+		}
 		fmt.Fprintf(out, "%s %s\n", name, m.Created.UTC().Format(time.RFC3339))
 		return nil
 	}

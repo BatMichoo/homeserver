@@ -135,6 +135,18 @@ func Restore(ctx context.Context, c Compose, dir, part string) error {
 	return nil
 }
 
+// CheckPart says whether part ("" for everything) can be restored from a
+// backup with manifest m into the project. It only reads the project's
+// config: nothing is stopped or loaded.
+func CheckPart(ctx context.Context, c Compose, m Manifest, part string) error {
+	proj, err := c.Config(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = planRestore(m, proj, part)
+	return err
+}
+
 // restorePlan is what one restore loads and stops.
 type restorePlan struct {
 	postgres  []string // services the dumps load into

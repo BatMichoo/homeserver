@@ -23,19 +23,35 @@ import (
 )
 
 // fakeCompose is a project with one volume to back up, or one whose config
-// can't be read.
-type fakeCompose struct{ err error }
+// can't be read. When calls is set, it records Exec, Stop and Start.
+type fakeCompose struct {
+	err   error
+	calls *[]string
+}
+
+func (f fakeCompose) record(call string) {
+	if f.calls != nil {
+		*f.calls = append(*f.calls, call)
+	}
+}
 
 func (f fakeCompose) Config(context.Context) (compose.Project, error) {
 	p := compose.Project{Snapshots: []compose.Snapshot{{Name: "ca", Service: "certs", Path: "/ca"}}}
 	return p, f.err
 }
-func (fakeCompose) Exec(context.Context, string, io.Reader, ...string) ([]byte, error) {
+func (f fakeCompose) Exec(_ context.Context, svc string, _ io.Reader, _ ...string) ([]byte, error) {
+	f.record("Exec(" + svc + ")")
 	return nil, nil
 }
 func (fakeCompose) IsRunning(context.Context, string) (bool, error) { return false, nil }
-func (fakeCompose) Stop(context.Context, string) error              { return nil }
-func (fakeCompose) Start(context.Context, string) error             { return nil }
+func (f fakeCompose) Stop(_ context.Context, svc string) error {
+	f.record("Stop(" + svc + ")")
+	return nil
+}
+func (f fakeCompose) Start(_ context.Context, svc string) error {
+	f.record("Start(" + svc + ")")
+	return nil
+}
 func (fakeCompose) TarOut(context.Context, compose.Snapshot) ([]byte, error) {
 	return testArchive(), nil
 }
@@ -209,6 +225,23 @@ func TestRestoreVerifyOnly(t *testing.T) {
 	require.NoError(t, os.WriteFile(filepath.Join(d.BackupDir, older, "volume-ca.tar.gz"), []byte("archivX"), 0o600))
 	err = restore(context.Background(), d, []string{"--verify-only", older}, io.Discard)
 	assert.ErrorContains(t, err, "volume-ca.tar.gz")
+}
+
+// A PART typo is caught by the check, before the question, not after.
+func TestRestoreVerifyOnlyChecksPart(t *testing.T) {
+	d := testDeps(t, time.Time{})
+	_, newer := twoBackups(t, &d)
+	var calls []string
+	d.Compose = fakeCompose{calls: &calls}
+
+	err := restore(context.Background(), d, []string{"--verify-only", "--part", "photos"}, io.Discard)
+	assert.ErrorContains(t, err, `unknown part "photos"`)
+	assert.Empty(t, calls, "nothing stopped or loaded")
+
+	var out strings.Builder
+	require.NoError(t, restore(context.Background(), d, []string{"--verify-only", "--part", "ca"}, &out))
+	assert.Equal(t, newer+" 2026-12-23T02:00:00Z\n", out.String())
+	assert.Empty(t, calls)
 }
 
 func TestRestoreNeedsBackup(t *testing.T) {
