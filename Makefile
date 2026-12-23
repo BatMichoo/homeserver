@@ -250,11 +250,12 @@ backup:
 # restore puts a backup back: BACKUP=<name> (default the newest), PART=db
 # or a snapshot name (default everything), YES=1 to skip the question. The
 # backup is checked first; nothing changes if it doesn't check out. make up
-# starts the services again only when the restore worked.
+# starts the services again only when the restore worked, and nginx then
+# loads the certificate make up issued (a restored CA needs a new one).
 restore:
 	@$(make_backup_folder)
 	$(BACKUP_ENV) $(COMPOSE) --profile backup build -q backup
-	@out=$$($(BACKUP_RUN) restore --verify-only $(if $(PART),--part $(PART)) $(BACKUP)) || exit 1; \
+	@out=$$($(BACKUP_RUN) restore --verify-only $(if $(PART),--part $(PART)) $(BACKUP) </dev/null) || exit 1; \
 	name=$${out%% *}; \
 	if [ "$(YES)" != 1 ]; then \
 		printf 'This replaces the current data with backup %s. Type yes to go on: ' "$$name"; \
@@ -266,3 +267,4 @@ restore:
 		exit 1; \
 	}
 	$(MAKE) up
+	@$(reload_nginx)
