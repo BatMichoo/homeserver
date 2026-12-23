@@ -433,6 +433,7 @@
                 <div class="row" id="row-cpu-line" hidden><span data-t="cpu_load">CPU load</span><span id="row-cpu"></span></div>
                 <div class="row" id="row-disk-system-line" hidden><span data-t="disk_system">System drive</span><span id="row-disk-system"></span></div>
                 <div class="row" id="row-disk-media-line" hidden><span data-t="disk_media">Media drive</span><span id="row-disk-media"></span></div>
+                <div class="row" id="row-backup-line" hidden><span data-t="backup">Backups</span><span id="row-backup"></span></div>
               </div>
               <div class="containers" id="server-containers" hidden>
                 <span class="containers-title" data-t="containers">Containers</span>
@@ -513,6 +514,8 @@
           "step.backup": "backing up", "step.build": "building", "step.build_service": "building {0}",
           "step.start": "restarting services", "step.start_service": "starting {0}", "step.rollback": "rolling back",
           waiting_ci: "New version waiting for CI",
+          backup: "Backups", backup_ok: "Last backup: {0} ({1}, {2} kept)",
+          backup_failed: "Last backup failed: {0}", backup_none: "No backup yet",
           memory: "Memory", cpu_load: "CPU load", disk_system: "System drive", disk_media: "Media drive",
           containers: "Containers",
           mem_used: "{0} of {1} used", cpu: "{0}% ({1} cores)", disk_free: "{0} free of {1}",
@@ -553,6 +556,8 @@
           "step.backup": "резервно копие", "step.build": "изграждане", "step.build_service": "изграждане на {0}",
           "step.start": "рестартиране на услугите", "step.start_service": "стартиране на {0}", "step.rollback": "връщане назад",
           waiting_ci: "Нова версия чака CI",
+          backup: "Резервни копия", backup_ok: "Последно копие: {0} ({1}, пазят се {2})",
+          backup_failed: "Последното копие не успя: {0}", backup_none: "Още няма копие",
           memory: "Памет", cpu_load: "Натоварване", disk_system: "Системен диск", disk_media: "Диск за медия",
           containers: "Контейнери",
           mem_used: "{0} от {1} заети", cpu: "{0}% ({1} ядра)", disk_free: "{0} свободни от {1}",
@@ -599,6 +604,7 @@
         updateApps();
         updateServer();
         updateLive();
+        updateBackup();
         updateMedia();
       }
       document.querySelectorAll(".lang-btn").forEach((b) => b.addEventListener("click", () => chooseLanguage(b.dataset.lang)));
@@ -835,6 +841,7 @@
         const box = document.getElementById("server-live");
         const cbox = document.getElementById("server-containers");
         const stale = document.getElementById("server-live-stale");
+        const backupLine = document.getElementById("row-backup-line");
         let l;
         try {
           const response = await fetch("/deploy/live.json", { cache: "no-store" });
@@ -842,13 +849,15 @@
           l = await response.json();
           if (l.version !== 1) throw new Error("unknown live version");
         } catch {
-          box.hidden = cbox.hidden = stale.hidden = true;
+          cbox.hidden = stale.hidden = true;
+          box.querySelectorAll(".row:not(#row-backup-line)").forEach((r) => (r.hidden = true));
+          box.hidden = backupLine.hidden;
           liveProblem = false;
           updateServerBadge();
           return;
         }
         let problem = false;
-        box.querySelectorAll(".row").forEach((r) => (r.hidden = true));
+        box.querySelectorAll(".row:not(#row-backup-line)").forEach((r) => (r.hidden = true));
         if (l.memory && l.memory.total) {
           const used = l.memory.total - l.memory.available;
           const level = used / l.memory.total > 0.9 ? "warn" : "";
@@ -911,6 +920,35 @@
         updateServerBadge();
       }
 
+      // --- The nightly backup's backup.json, every minute. It sits in the live
+      // rows, but is fetched on its own: no file means no row.
+      async function updateBackup() {
+        const box = document.getElementById("server-live");
+        const line = document.getElementById("row-backup-line");
+        let b;
+        try {
+          const response = await fetch("/deploy/backup.json", { cache: "no-store" });
+          if (!response.ok) throw new Error(response.status);
+          b = await response.json();
+        } catch {
+          line.hidden = true;
+          box.hidden = !box.querySelector(".row:not([hidden])");
+          return;
+        }
+        let text, level = "";
+        if (b.result === "failed") {
+          text = t("backup_failed", b.error || "?");
+          level = "warn";
+        } else if (b.result && b.last_success) {
+          text = t("backup_ok", when(b.last_success), bytes(b.size_bytes), b.kept);
+          if (Date.now() - new Date(b.last_success).getTime() > 36 * 3600 * 1000) level = "warn";
+        } else {
+          text = t("backup_none");
+        }
+        row("row-backup", text, level);
+        box.hidden = false;
+      }
+
       // --- The media app's numbers, on its card.
       async function updateMedia() {
         const el = document.getElementById("media-stats");
@@ -939,10 +977,12 @@
       updateApps();
       updateServer();
       updateLive();
+      updateBackup();
       updateMedia();
       setInterval(updateApps, 60000);
       setInterval(updateServer, 60000);
       setInterval(updateLive, 60000);
+      setInterval(updateBackup, 60000);
       setInterval(updateMedia, 60000);
     </script>
   </body>
