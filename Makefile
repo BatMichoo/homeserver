@@ -20,7 +20,7 @@ reload_nginx = if [ -n "$$($(COMPOSE) ps -q --status running nginx)" ]; then $(C
 
 .PHONY: up down check test smoke theme certs renew-certs ca-backup ca-restore app-backup app-restore android-test clean \
 	autodeploy autodeploy-stop autodeploy-logs deploy-e2e deploy-selfupdate-e2e \
-	autobackup autobackup-stop autobackup-logs backup restore
+	autobackup autobackup-stop autobackup-logs backup restore backup-e2e
 
 # The shared look (github.com/BatMichoo/theme) the dashboard uses. Its files
 # are copied into www/html/theme/ and committed; `make theme` refreshes them
@@ -97,6 +97,11 @@ deploy-e2e:
 # version). Takes a few minutes.
 deploy-selfupdate-e2e:
 	scripts/deploy-selfupdate-e2e.sh
+
+# backup-e2e takes a backup of a throwaway project and restores it, and
+# checks a corrupted backup is refused and a backup waits for the lock.
+backup-e2e:
+	scripts/backup-e2e.sh
 
 # theme copies the theme's files at THEME_VERSION into www/html/theme/.
 theme:
