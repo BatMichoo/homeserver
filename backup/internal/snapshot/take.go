@@ -176,6 +176,9 @@ func copyVolume(ctx context.Context, c Compose, s compose.Snapshot, w *writer) (
 	if err != nil {
 		return fmt.Errorf("copy %s: %w", s.Name, err)
 	}
+	if err := checkArchive(archive); err != nil {
+		return fmt.Errorf("volume %s: not a tar.gz archive (is the %s image missing? run make up first): %w", s.Name, s.Service, err)
+	}
 	// The archive is already gzipped by tar.
 	_, err = w.addFile(File{Name: "volume-" + s.Name + ".tar.gz", Kind: "volume", Service: s.Service, Snapshot: s.Name}, archive)
 	return err

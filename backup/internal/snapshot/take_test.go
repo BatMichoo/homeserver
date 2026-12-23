@@ -1,6 +1,8 @@
 package snapshot
 
 import (
+	"archive/tar"
+	"bytes"
 	"compress/gzip"
 	"context"
 	"crypto/sha256"
@@ -24,6 +26,7 @@ type fake struct {
 	running  map[string]bool
 	calls    []string
 	tarErr   map[string]error
+	tarOut   map[string][]byte // what TarOut returns instead of an archive
 	dumpTail string
 }
 
@@ -38,6 +41,7 @@ func newFake() *fake {
 		},
 		running:  map[string]bool{"db": true, "jellyfin": true},
 		tarErr:   map[string]error{},
+		tarOut:   map[string][]byte{},
 		dumpTail: "-- PostgreSQL database dump complete\n",
 	}
 }
@@ -72,9 +76,25 @@ func (f *fake) TarOut(ctx context.Context, s compose.Snapshot) ([]byte, error) {
 	if err := f.tarErr[s.Service]; err != nil {
 		return nil, err
 	}
-	return []byte("tar:" + s.Name), nil
+	if b, ok := f.tarOut[s.Service]; ok {
+		return b, nil
+	}
+	return testArchive(s.Name), nil
 }
 func (f *fake) TarIn(context.Context, compose.Snapshot, []byte) error { return nil }
+
+// testArchive is a small tar.gz holding one file, named after name.
+func testArchive(name string) []byte {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	body := []byte("data of " + name)
+	_ = tw.WriteHeader(&tar.Header{Name: "./" + name, Mode: 0o600, Size: int64(len(body))})
+	_, _ = tw.Write(body)
+	_ = tw.Close()
+	_ = zw.Close()
+	return buf.Bytes()
+}
 
 func clock(t time.Time) func() time.Time { return func() time.Time { return t } }
 
@@ -167,6 +187,20 @@ func TestTakeFailureKeepsOldAndRestartsServices(t *testing.T) {
 	names, err := List(dir)
 	require.NoError(t, err)
 	assert.Equal(t, []string{"20261222-010000"}, names)
+}
+
+// A copy whose output isn't an archive (compose printing a build log, say)
+// fails the backup instead of being saved, and the service is started again.
+func TestTakeRejectsNonArchive(t *testing.T) {
+	dir := t.TempDir()
+	f := newFake()
+	f.tarOut["jellyfin"] = []byte("Building jellyfin\n#1 [internal] load build definition\n")
+	_, err := Take(context.Background(), f, dir, "c", 14, clock(t0))
+	require.ErrorContains(t, err, "volume jellyfin: not a tar.gz archive (is the jellyfin image missing? run make up first)")
+	assert.Contains(t, f.calls, "Start(jellyfin)")
+	names, err := List(dir)
+	require.NoError(t, err)
+	assert.Empty(t, names)
 }
 
 func TestTakeIncompleteDump(t *testing.T) {

@@ -76,15 +76,21 @@ const globalsSQL = "CREATE ROLE app;\nCREATE ROLE postgres;\nALTER ROLE postgres
 // writeBackup makes a complete backup folder the way Take does.
 func writeBackup(t *testing.T) string {
 	t.Helper()
+	return writeBackupWith(t, testArchive("ca"))
+}
+
+// writeBackupWith is writeBackup with ca as the bytes of volume-ca.tar.gz.
+func writeBackupWith(t *testing.T, ca []byte) string {
+	t.Helper()
 	dir := filepath.Join(t.TempDir(), "20261223-010000")
 	require.NoError(t, os.Mkdir(dir, 0o700))
 	w := &writer{dir: dir}
 	require.NoError(t, w.addGzip(File{Name: "postgres-db-globals.sql.gz", Kind: "postgres-globals", Service: "db"}, []byte(globalsSQL)))
 	require.NoError(t, w.addGzip(File{Name: "postgres-db-app.sql.gz", Kind: "postgres", Service: "db", Database: "app"}, []byte("-- app dump\n")))
 	require.NoError(t, w.addGzip(File{Name: "postgres-db-auth.sql.gz", Kind: "postgres", Service: "db", Database: "auth"}, []byte("-- auth dump\n")))
-	_, err := w.addFile(File{Name: "volume-ca.tar.gz", Kind: "volume", Service: "certs", Snapshot: "ca"}, []byte("tar:ca"))
+	_, err := w.addFile(File{Name: "volume-ca.tar.gz", Kind: "volume", Service: "certs", Snapshot: "ca"}, ca)
 	require.NoError(t, err)
-	_, err = w.addFile(File{Name: "volume-jellyfin.tar.gz", Kind: "volume", Service: "jellyfin", Snapshot: "jellyfin"}, []byte("tar:jellyfin"))
+	_, err = w.addFile(File{Name: "volume-jellyfin.tar.gz", Kind: "volume", Service: "jellyfin", Snapshot: "jellyfin"}, testArchive("jellyfin"))
 	require.NoError(t, err)
 	b, err := json.Marshal(Manifest{Created: t0, Files: w.files})
 	require.NoError(t, err)
@@ -155,7 +161,16 @@ func TestRestoreAllOrder(t *testing.T) {
 	// The dumps go in ungzipped, in manifest order; the archives as they are.
 	assert.Equal(t, "-- app dump\n", f.stdin[1])
 	assert.Equal(t, "-- auth dump\n", f.stdin[2])
-	assert.Equal(t, map[string]string{"ca": "tar:ca", "jellyfin": "tar:jellyfin"}, f.tarIn)
+	assert.Equal(t, map[string]string{"ca": string(testArchive("ca")), "jellyfin": string(testArchive("jellyfin"))}, f.tarIn)
+}
+
+// A volume file that matches the manifest but isn't an archive stops the
+// restore before anything is stopped or loaded.
+func TestRestoreRejectsNonArchive(t *testing.T) {
+	f := newRestoreFake()
+	err := Restore(context.Background(), f, writeBackupWith(t, []byte("Building certs\n")), "")
+	require.ErrorContains(t, err, "volume-ca.tar.gz: not a tar.gz archive")
+	assert.Empty(t, f.calls)
 }
 
 func TestRestoreGlobalsSkipsPostgresRole(t *testing.T) {

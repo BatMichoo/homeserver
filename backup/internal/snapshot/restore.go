@@ -64,6 +64,18 @@ func Restore(ctx context.Context, c Compose, dir, part string) error {
 		return err
 	}
 
+	// A volume file that isn't an archive would empty the volume and fail
+	// to unpack, so they are all checked before anything is stopped.
+	for _, v := range plan.volumes {
+		archive, err := os.ReadFile(filepath.Join(dir, v.file.Name))
+		if err != nil {
+			return err
+		}
+		if err := checkArchive(archive); err != nil {
+			return fmt.Errorf("%s: not a tar.gz archive: %w", v.file.Name, err)
+		}
+	}
+
 	// The databases load through their service, so it must be up before
 	// anything else is stopped.
 	for _, svc := range plan.postgres {

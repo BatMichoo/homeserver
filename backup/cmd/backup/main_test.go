@@ -1,6 +1,9 @@
 package main
 
 import (
+	"archive/tar"
+	"bytes"
+	"compress/gzip"
 	"context"
 	"errors"
 	"io"
@@ -34,7 +37,19 @@ func (fakeCompose) IsRunning(context.Context, string) (bool, error) { return fal
 func (fakeCompose) Stop(context.Context, string) error              { return nil }
 func (fakeCompose) Start(context.Context, string) error             { return nil }
 func (fakeCompose) TarOut(context.Context, compose.Snapshot) ([]byte, error) {
-	return []byte("archive"), nil
+	return testArchive(), nil
+}
+
+// testArchive is a small tar.gz holding one file.
+func testArchive() []byte {
+	var buf bytes.Buffer
+	zw := gzip.NewWriter(&buf)
+	tw := tar.NewWriter(zw)
+	_ = tw.WriteHeader(&tar.Header{Name: "./ca.key", Mode: 0o600, Size: 3})
+	_, _ = tw.Write([]byte("key"))
+	_ = tw.Close()
+	_ = zw.Close()
+	return buf.Bytes()
 }
 func (fakeCompose) TarIn(context.Context, compose.Snapshot, []byte) error { return nil }
 

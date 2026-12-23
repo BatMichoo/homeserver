@@ -3,7 +3,8 @@
 # docker-compose.yaml with only db, db-setup, certs and transmission up.
 # backup takes a backup, the data is changed, restore puts it back. Then a
 # corrupted backup must fail its check, and a backup must wait for the
-# checkout's lock. Everything is removed on exit.
+# checkout's lock. Everything is removed on exit. Needs /dev/dri on the
+# host: the volume copies use jellyfin's real definition, GPU included.
 set -eu
 
 cd "$(dirname "$0")/.."
@@ -131,7 +132,8 @@ quiet compose exec -T transmission sh -c "echo e2e >/config/e2e-marker && chown 
 # --- 3. backup now -------------------------------------------------------------
 quiet backup now
 name=$(find "$backups" -mindepth 1 -maxdepth 1 -printf '%f\n')
-echo "$name" | grep -Eqx '[0-9]{8}-[0-9]{6}' || fail "backup: unexpected folder(s) in $backups: $name"
+[ "$(echo "$name" | wc -l)" = 1 ] || fail "backup: want one folder in $backups, got: $name"
+echo "$name" | grep -Eqx '[0-9]{8}-[0-9]{6}' || fail "backup: unexpected folder in $backups: $name"
 dir="$backups/$name"
 [ -n "$(compose ps -q --status running transmission)" ] || fail "backup: transmission not started again"
 
