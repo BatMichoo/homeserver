@@ -1,0 +1,61 @@
+{
+  "name": "homeserver",
+  "services": {
+    "android": {
+      "image": "homeserver-android",
+      "restart": "unless-stopped",
+      "labels": {"homeserver.snapshot": "tv-key:/data"},
+      "volumes": [{"type": "volume", "source": "android", "target": "/data"}]
+    },
+    "auth": {"image": "homeserver-auth", "restart": "unless-stopped"},
+    "backup": {
+      "image": "homeserver-backup",
+      "profiles": ["backup"],
+      "restart": "unless-stopped"
+    },
+    "certs": {
+      "image": "homeserver-certs",
+      "restart": "no",
+      "labels": {"homeserver.snapshot": "ca:/ca"},
+      "volumes": [{"type": "volume", "source": "certs", "target": "/ca"}]
+    },
+    "db": {
+      "image": "postgres:17",
+      "restart": "unless-stopped",
+      "labels": {"homeserver.backup": "postgres"}
+    },
+    "db-setup": {"image": "homeserver-db-setup", "restart": "no", "depends_on": {"db": {"condition": "service_healthy"}}},
+    "deployer": {
+      "image": "homeserver-deployer",
+      "profiles": ["deployer"],
+      "restart": "unless-stopped"
+    },
+    "expenser": {"image": "homeserver-expenser", "restart": "unless-stopped"},
+    "jellyfin": {
+      "image": "jellyfin/jellyfin",
+      "restart": "unless-stopped",
+      "labels": {
+        "homeserver.snapshot": "jellyfin:/config",
+        "homeserver.snapshot.stop": "true",
+        "homeserver.snapshot.exclude": "metadata log"
+      },
+      "volumes": [{"type": "volume", "source": "jellyfin", "target": "/config"}]
+    },
+    "media": {"image": "homeserver-media", "restart": "unless-stopped"},
+    "nginx": {
+      "image": "nginx",
+      "restart": "unless-stopped",
+      "labels": {"homeserver.restore": "keep"}
+    },
+    "transmission": {
+      "image": "linuxserver/transmission",
+      "restart": "unless-stopped",
+      "labels": {
+        "homeserver.snapshot": "transmission:/config",
+        "homeserver.snapshot.stop": "true"
+      },
+      "volumes": [{"type": "volume", "source": "transmission", "target": "/config"}]
+    }
+  },
+  "volumes": {"android": {}, "certs": {}, "jellyfin": {}, "transmission": {}}
+}
