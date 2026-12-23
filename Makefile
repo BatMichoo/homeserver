@@ -56,9 +56,10 @@ check:
 	$(SHELLCHECK) certs/issue-certs.sh db/setup.sh scripts/*.sh android/builder/*.sh
 	docker compose --env-file .env.template config -q
 	scripts/check-sites.sh nginx/sites/*.conf scripts/smoke/whoami.conf
-	@test -z "$$(gofmt -l auth deploy)" || { gofmt -l auth deploy; echo "run gofmt on the files above"; exit 1; }
+	@test -z "$$(gofmt -l auth deploy backup)" || { gofmt -l auth deploy backup; echo "run gofmt on the files above"; exit 1; }
 	cd auth && go vet ./...
 	cd deploy && go vet ./...
+	cd backup && go vet ./...
 	docker compose --env-file .env.template config --format json | (cd deploy && go run ./cmd/deploy lint --project-dir "$(CURDIR)")
 	@tmp=$$(mktemp -d) && trap 'rm -rf "$$tmp"' EXIT && \
 	openssl req -x509 -newkey rsa:2048 -noenc -days 1 -subj /CN=check \
@@ -84,6 +85,7 @@ test:
 	for i in $$(seq 30); do docker exec $(TEST_DB) pg_isready -U postgres -h 127.0.0.1 >/dev/null 2>&1 && break; sleep 1; done; \
 	cd auth && TEST_DATABASE_URL='postgres://postgres:test@127.0.0.1:55433/postgres?sslmode=disable' go test -race -count=1 ./...
 	cd deploy && go test -race -count=1 ./...
+	cd backup && go test -race -count=1 ./...
 
 # deploy-e2e runs the deployer for real on a small fixture project.
 deploy-e2e:

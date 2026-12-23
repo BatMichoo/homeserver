@@ -28,6 +28,7 @@ jobs:
           cache-dependency-path: |
             auth/go.sum
             deploy/go.sum
+            backup/go.sum
 
       - name: make check
         run: make check
@@ -44,6 +45,7 @@ jobs:
           cache-dependency-path: |
             auth/go.sum
             deploy/go.sum
+            backup/go.sum
 
       - name: make test
         run: make test
