@@ -336,11 +336,13 @@ done
 https -s "https://homeserver.lan:$HTTPS_PORT/" | grep -q 'href="/go/media"' || fail "media: the dashboard doesn't link to it"
 r=$(https -o /dev/null -w '%{http_code} %{redirect_url}' "https://homeserver.lan:$HTTPS_PORT/go/media")
 [ "$r" = "302 $media_url/" ] || fail "media: /go/media doesn't lead to it ($r)"
-# A .torrent of nearly 10 MB reaches the app (which answers), not nginx's 413.
-head -c $((10 * 1024 * 1024 - 1024)) /dev/zero >"$tmp/big.torrent"
+# The most the Add page takes (3 MB of .torrent, 20 MB of subtitles) reaches
+# the app, which refuses the junk files with a 422, not nginx's 413.
+head -c $((3 * 1024 * 1024 - 1024)) /dev/zero >"$tmp/big.torrent"
+head -c $((20 * 1024 * 1024 - 1024)) /dev/zero >"$tmp/big.srt"
 code=$(mediac -b "$jar" -H "Origin: $media_url" -o /dev/null -w '%{http_code}' -F kind=movie -F title=Big -F year=2000 \
-	-F "torrent=@$tmp/big.torrent" "$media_url/add")
-[ "$code" != 413 ] || fail "media: nginx refuses a 10 MB .torrent"
+	-F "torrent=@$tmp/big.torrent" -F "subtitles=@$tmp/big.srt" "$media_url/add")
+[ "$code" = 422 ] || fail "media: the largest upload doesn't reach the app ($code)"
 [ "$(https "https://homeserver.lan:$HTTPS_PORT/status/media")" = ok ] || fail "media: /status/media"
 # A stopped app shows as down on the dashboard, quickly.
 compose stop media >/dev/null 2>&1
